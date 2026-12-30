@@ -88,19 +88,15 @@ h4 { margin: .55rem 0; font-size: .98rem; }
 .observed-period { margin-block: 1rem; }
 .observed-period p { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .incident-section + .incident-section { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
-.finding-heading, .chart-label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
+.finding-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
 .finding-heading strong:last-child { font-variant-numeric: tabular-nums; }
 .finding p { font-size: 1rem; font-weight: 600; white-space: pre-wrap; }
 .finding button { min-height: 44px; }
-.timeline-plot { display: grid; align-items: stretch; height: 5.5rem; gap: 1px; border-bottom: 1px solid var(--line); margin: .35rem 0 .7rem; }
-.timeline-slot { display: flex; flex-direction: column-reverse; justify-content: flex-start; min-width: 0; }
-.timeline-bar { display: block; width: 100%; }
-.timeline-bar.normal, .chart-legend .normal::before { background: var(--activity); }
-.timeline-bar.warn, .chart-legend .warn::before { background: var(--warn); }
-.timeline-bar.error, .chart-legend .error::before { background: var(--error); }
+.chart-legend .normal::before { background: var(--activity); }
+.chart-legend .warn::before { background: var(--warn); }
+.chart-legend .error::before { background: var(--error); }
 .chart-legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .75rem; font-size: .85rem; }
 .chart-legend span::before { content: ''; display: inline-block; width: .75rem; height: .75rem; margin-right: .35rem; }
-.chart-label small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .disclosure > summary { cursor: pointer; font-weight: 650; min-height: 44px; padding: .55rem 0; }
 .disclosure[open] > summary { margin-bottom: .6rem; border-bottom: 1px solid var(--line); }
 .disclosure .table-panel { border: 0; padding: 0; }
@@ -110,7 +106,6 @@ button:disabled { cursor: not-allowed; }
   .diagnosis-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .diagnosis-stats div:nth-child(3) { border-left: 0; }
   .diagnosis-stats div:nth-child(n + 3) { border-top: 1px solid var(--line); }
-  .timeline-axis { gap: .25rem; font-size: .85rem; }
   .panel, .table-panel { padding: .8rem; }
 }
 #filters-panel { margin-block: .75rem; }
@@ -199,6 +194,17 @@ body:has(#results:not([hidden])) #drop > p:not(#status) { display: none; }
 .investigation p { font-family:system-ui,sans-serif; font-size:.88rem; overflow-wrap:anywhere; margin:.25rem 0; }
 .investigation > div { min-width:0; }
 .investigation button { min-height:44px; }
-button.timeline-slot { border:0; padding:0; background:transparent; border-radius:0; cursor:pointer; }
-button.timeline-slot:hover,button.timeline-slot:focus-visible { background:color-mix(in srgb,var(--accent) 13%,var(--surface)); outline:2px solid var(--accent); z-index:1; }
 .peak-list button { width:100%; text-align:left; min-height:44px; margin-bottom:.25rem; }
+
+.activity-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .85rem; }
+.activity-controls button { min-height: 44px; font-size: .85rem; }
+.activity-range { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.activity-chart { min-width: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
+.activity-chart h4 { margin: .25rem 0 0; }
+.activity-plot { min-width: 0; width: 100%; color: var(--text); }
+.activity-tooltip { color: var(--text); background: var(--surface); border-color: var(--line); white-space: pre-line; }
+.activity-chart + .activity-chart { margin-top: .5rem; }
+
+.activity-plot .ts-chart__rect > rect[data-ts-key] { cursor: pointer; }
+
+.activity-plot .ts-chart__focus-layer { pointer-events: none; }

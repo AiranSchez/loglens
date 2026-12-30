@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.4.1 · 30 de diciembre de 2026
+
+- TanStack Charts 1.7.2, sin framework añadido. Dos gráficas SVG con el mismo eje UTC, barras apiladas, escala de incidencias independiente, zoom sincronizado, tooltips y selección de intervalos. Tabla exacta navegable por teclado.
+- Verificación local de exportaciones reales de 1.000 y 5.000 registros: escalas alineadas, aviso aislado visible, investigación y restauración; tema claro y oscuro comprobados a 1280 y 360 px. Los ficheros reales permanecen fuera del repo.
+- 85 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño); pruebas de zoom, tooltip, click, teclado, restauración, limpieza y privacidad.
+- Motor Blood sin cambios: 48/48 pruebas en VM y nativo, check y lint correctos. Build correcto; JS principal 142,77 kB (50,41 kB gzip). npm audit de dependencias de producción sin vulnerabilidades conocidas. Privacidad verificada también con gráficas montadas y red bloqueada.
+
 ## V0.4.0 · 30 de diciembre de 2026
 
 - Gráfica interactiva, selección de intervalo exacto y contexto ±1 minuto con restauración de filtros. Explorador por traza explícita entre servicios e identificadores.

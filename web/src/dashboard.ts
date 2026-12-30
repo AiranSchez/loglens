@@ -112,47 +112,13 @@ export function chronology(report: Report, exact: HTMLElement, selectBucket: (bu
     section.append(muted('No hay registros con fecha reconocida.'))
     return section
   }
-  const interval = report.bucketMinutes * 60000
-  const first = Math.floor(Date.parse(report.timeline[0].startUtc) / interval)
-  const last = Math.floor(Date.parse(report.timeline.at(-1)!.startUtc) / interval)
-  const indexed = new Map(report.timeline.map(b => [Math.floor(Date.parse(b.startUtc) / interval), b]))
-  const maxVolume = Math.max(...report.timeline.map(b => b.count))
-  const maxIncidents = Math.max(...report.timeline.map(b => b.warn + b.error + b.fatal))
-  section.append(muted('Intervalos de ' + report.bucketMinutes + ' min · UTC. Selecciona una barra para investigar sus registros. Los huecos indican ausencia de registros en el fichero.'))
-  for (const [title, max, incidents] of [['Todos los registros', maxVolume, false], ['Solo errores y advertencias', maxIncidents, true]] as const) {
-    const label = element('div')
-    label.className = 'chart-label'
-    label.append(element('strong', title), element('small', 'Máx. ' + number(max) + ' por intervalo'))
-    const plot = element('div')
-    plot.className = 'timeline-plot'
-    plot.style.gridTemplateColumns = 'repeat(' + (last - first + 1) + ', minmax(0, 1fr))'
-    plot.setAttribute('role', 'group')
-    plot.setAttribute('aria-label', title)
-    for (let i = first; i <= last; i++) {
-      const bucket = indexed.get(i)
-      const caption = bucket ? time(bucket.startUtc) + ' · ' + bucket.count + ' registros · ' + bucket.warn + ' WARN · ' + (bucket.error + bucket.fatal) + ' errores' : ''
-      const slot = bucket && (!incidents || bucket.warn + bucket.error + bucket.fatal > 0) ? selectBucket(bucket, caption) : element('div')
-      slot.className = 'timeline-slot'
-      if (slot instanceof HTMLButtonElement) { slot.textContent = ''; slot.setAttribute('aria-label', caption); slot.title = caption }
-      if (bucket) {
-        for (const [n, color] of (incidents ? [[bucket.warn, 'warn'], [bucket.error + bucket.fatal, 'error']] : [[bucket.count, 'normal']]) as [number, string][]) {
-          const bar = element('span')
-          bar.className = 'timeline-bar ' + color
-          bar.style.height = (100 * n / Math.max(1, max)) + '%'
-          slot.append(bar)
-        }
-      }
-      plot.append(slot)
-    }
-    section.append(label, plot)
-  }
-  const axis = element('div')
-  axis.className = 'chart-label timeline-axis'
-  axis.append(element('small', time(report.timeline[0].startUtc)), element('small', time(report.timeline.at(-1)!.startUtc)))
-  section.append(axis)
+  section.append(muted('Intervalos de ' + report.bucketMinutes + ' min · UTC. Acerca la gráfica o selecciona una barra para investigar sus registros. Los huecos indican ausencia de registros en el fichero.'))
+  const charts = element('div')
+  charts.className = 'activity-charts'
+  section.append(charts)
   const legend = element('div')
   legend.className = 'chart-legend'
-  for (const [label, severity] of [['Actividad', 'normal'], ['WARN', 'warn'], ['ERROR / FATAL', 'error']]) {
+  for (const [label, severity] of [['Otros niveles', 'normal'], ['WARN', 'warn'], ['ERROR / FATAL', 'error']]) {
     const entry = element('span', label)
     entry.className = severity
     legend.append(entry)

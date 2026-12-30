@@ -43,8 +43,9 @@ for (const blocked of [true, false]) {
     await expect(page.getByRole('status')).toHaveText(readyText)
     expect(requests.some(line => line.includes('.wasm'))).toBeTruthy()
     const initial = requests.length
-    await upload(page, `ERROR [api] mensaje ${marker}\nINFO [api] otro`, `${marker}.log`)
+    await upload(page, `2026-01-01T10:00:00Z ERROR [api] mensaje ${marker}\n2026-01-01T10:01:00Z INFO [api] otro`, `${marker}.log`)
     await expect(page.getByRole('status')).toContainText('2 coincidencias')
+    await expect(page.locator('.activity-plot svg')).toHaveCount(2)
     if (blocked) await context.setOffline(true)
     await page.getByText('Filtros de búsqueda', {exact:true}).click()
     await page.getByLabel('Contiene').fill(marker)

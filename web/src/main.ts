@@ -2,7 +2,7 @@ import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
   type Query, type Reply, type Report, type StoryMode, type EngineTiming, type Filters, type InvestigationWindow } from './protocol'
-import { renderReport } from './render'
+import { disposeActivityCharts, renderReport } from './render'
 
 function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T
@@ -171,6 +171,7 @@ function clearReport(): void {
   filtersPanel.hidden = true
   filtersPanel.open = false
   results.hidden = true
+  disposeActivityCharts()
   view.replaceChildren()
   releaseDownload()
 }

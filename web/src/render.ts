@@ -1,7 +1,8 @@
+import { mountActivityCharts } from './activity-chart'
 import { diagnosisName } from './markdown'
 import { summary, findings, chronology, disclosure } from './dashboard'
 import { narrative } from './narrative'
-import type { Count, Report, StoryMode, InvestigationWindow } from './protocol'
+import type { Bucket, Count, Report, StoryMode, InvestigationWindow } from './protocol'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -69,7 +70,11 @@ function action(label: string, run: () => void, boundary = false): HTMLButtonEle
   return button
 }
 
+let disposeCharts: (() => void) | undefined
+export function disposeActivityCharts(): void { disposeCharts?.(); disposeCharts = undefined }
+
 export function renderReport(root: HTMLElement, report: Report, storyDetail: boolean, select: (selection: ExplorerSelection) => void): void {
+  disposeActivityCharts()
   const expanded = new Set(Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-story-line][open]"), d => d.dataset.storyLine ?? ""))
   const otherOpen = root.querySelector<HTMLDetailsElement>("#other-events")?.open ?? false
   const analyticsOpen = root.querySelector<HTMLDetailsElement>("#analytics")?.open ?? false
@@ -78,13 +83,14 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   const split = element('div')
   split.className = 'split'
   split.append(counts('Niveles', 'Nivel', report.levels, report.matched))
+  const selectBucket = (bucket: Bucket) => select({window:{fromUtc:bucket.startUtc,toUtc:bucket.endUtc ?? '',label:'Intervalo de la gráfica'}})
   const exact = table('Cronología UTC · intervalos de ' + report.bucketMinutes + ' min',
-    ['Inicio UTC', 'Registros', 'WARN', 'ERROR', 'FATAL'],
-    report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]))
+    ['Inicio UTC', 'Registros', 'WARN', 'ERROR', 'FATAL', 'Acción'],
+    report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal, action('Investigar intervalo', () => selectBucket(b))]))
   const overview = element('div')
   overview.className = 'overview-grid'
   overview.append(findings(report, investigate))
-  const graph = disclosure("Gráfica de actividad · investigar intervalos", chronology(report, exact, (bucket, label) => action(label, () => select({window:{fromUtc:bucket.startUtc,toUtc:bucket.endUtc ?? "",label:"Intervalo de la gráfica"}}))), root.querySelector<HTMLDetailsElement>("#activity-graph")?.open ?? false)
+  const graph = disclosure("Gráfica de actividad · investigar intervalos", chronology(report, exact, (bucket, label) => action(label, () => selectBucket(bucket))), root.querySelector<HTMLDetailsElement>("#activity-graph")?.open ?? true)
   graph.id = "activity-graph"
   root.replaceChildren(summary(report), graph, narrative(report, {
     open: line => { const button = action("Ver original", () => select({storyDetail: line})); button.dataset.storyOriginal = String(line); return button },
@@ -97,6 +103,8 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
     scope: (label, mode, active) => { const button = action(label, () => select({storyMode: mode}), active); button.setAttribute("aria-pressed", String(active)); return button },
     expanded, otherOpen, detail: storyDetail ? report.detail : null, detailRaw: storyDetail ? report.detailRaw : null, detailRawTruncated: report.detailRawTruncated,
   }))
+  const chartContainer = graph.querySelector<HTMLElement>('.activity-charts')
+  if (chartContainer) disposeCharts = mountActivityCharts(chartContainer, report, selectBucket)
   const repeated = element('section')
   repeated.className = 'table-panel'
   repeated.append(element('h3', 'Mensajes más repetidos'))
