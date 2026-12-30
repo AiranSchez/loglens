@@ -9,11 +9,11 @@ const messages: Record<string, string> = {
   'El motor falló al analizar el archivo. Reinícialo para intentarlo de nuevo.': 'The engine failed to analyze the file. Restart to try again.',
   'El motor tardó demasiado en iniciarse. Puedes reiniciarlo.': 'The engine took too long to start. You can restart it.',
   'Iniciando motor…': 'Starting engine…',
-  'El análisis superó 10 segundos. Reinicia el motor para intentarlo de nuevo.': 'Analysis exceeded 10 seconds. Restart the engine to try again.',
+  'El análisis superó 60 segundos. Reinicia el motor para intentarlo de nuevo.': 'Analysis exceeded 60 seconds. Restart the engine to try again.',
   'Aplicando filtros…': 'Applying filters…',
   'Analizando archivo…': 'Analyzing file…',
   'Selecciona un solo archivo.': 'Choose only one file.',
-  'El archivo supera el máximo de 8 MiB.': 'The file exceeds 8 MiB.',
+  'El archivo supera el máximo de 100 MiB.': 'The file exceeds 100 MiB.',
   'Leyendo archivo…': 'Reading file…',
   'No se pudo leer el archivo. Comprueba el acceso o selecciona otro.': 'Could not read the file. Check access or choose another.',
   'El archivo no contiene registros.': 'The file contains no records.',
@@ -32,7 +32,7 @@ const messages: Record<string, string> = {
 }
 const limits: Record<string, string> = {
   '4 KiB por consulta': '4 KiB per query', '256 bytes de búsqueda': '256 search bytes',
-  '64 KiB por línea': '64 KiB per line', '8 MiB por archivo': '8 MiB per file', '80 000 registros': '80,000 records',
+  '64 KiB por línea': '64 KiB per line', '100 MiB por archivo': '100 MiB per file', '500 000 registros': '500,000 records',
   '256 servicios': '256 services', '128 bytes por servicio': '128 bytes per service',
   '64 KiB por campo CSV': '64 KiB per CSV field', '128 columnas': '128 columns', 'entrada': 'input',
 }

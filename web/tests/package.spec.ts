@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { readFile, open, mkdir } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { reference, referenceNames } from './fixtures/reference'
 import { harnessURL } from './urls'
 
@@ -93,7 +94,7 @@ test('Ruta de producción: arranque lento, WASM ausente, reinicio y recarga dire
   expect(missing.status()).toBe(404)
 })
 
-test('Varios archivos y límites no presentan un resumen parcial', async ({ page }) => {
+test('Varios archivos y límites no presentan un resumen parcial', async ({ page }, info) => {
   await page.goto('./')
   await expect(page.getByRole('status')).toHaveText(readyText)
   await page.evaluate(() => {
@@ -102,8 +103,13 @@ test('Varios archivos y límites no presentan un resumen parcial', async ({ page
     document.querySelector('#drop')!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: dt }))
   })
   await expect(page.getByRole('status')).toHaveText('Selecciona un solo archivo.')
-  await upload(page, Buffer.alloc(8 * 1024 * 1024 + 1, 120))
-  await expect(page.getByRole('status')).toContainText('8 MiB')
+  const tooLarge = info.outputPath('oversized.log')
+  await mkdir(dirname(tooLarge), {recursive: true})
+  const sparse = await open(tooLarge, 'w')
+  await sparse.truncate(100 * 1024 * 1024 + 1)
+  await sparse.close()
+  await page.getByLabel('Archivo de logs').setInputFiles(tooLarge)
+  await expect(page.getByRole('status')).toContainText('100 MiB')
   await upload(page, 'ERROR cabecera\n' + 'x'.repeat(65537))
   await expect(page.getByRole('status')).toContainText('64 KiB por línea')
   await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
@@ -125,7 +131,7 @@ declare global {
   interface Window { loglensTestTimings: Timing[] }
 }
 
-test('Chromium: latencia de vista y pico lineal en 1 MiB y en el límite', async ({ page, context, browserName }, info) => {
+test('Chromium: latencia de vista y pico lineal en 1 MiB y 8 MiB', async ({ page, context, browserName }, info) => {
   test.skip(browserName !== 'chromium', 'El objetivo de rendimiento está definido para Chromium de escritorio.')
   test.setTimeout(90_000)
   await page.addInitScript(() => {
@@ -194,7 +200,7 @@ test('Chromium: latencia de vista y pico lineal en 1 MiB y en el límite', async
   })
 })
 
-test('El límite de 10 segundos descarta la sesión y permite volver a abrir', async ({ page }) => {
+test('El límite de 60 segundos descarta la sesión y permite volver a abrir', async ({ page }) => {
   await page.clock.install()
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage
@@ -211,9 +217,11 @@ test('El límite de 10 segundos descarta la sesión y permite volver a abrir', a
   await expect(page.getByRole('status')).toHaveText(readyText)
   await upload(page, 'ERROR petición retenida por la prueba')
   await expect(page.getByRole('status')).toHaveText('Analizando archivo…')
+  await expect(page.locator('#progress-bar')).not.toHaveAttribute('value', /.+/)
+  await expect(page.locator('#analysis-progress')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancelar' })).toBeEnabled()
-  await page.clock.fastForward(10_001)
-  await expect(page.getByRole('status')).toContainText('El análisis superó 10 segundos')
+  await page.clock.fastForward(60_001)
+  await expect(page.getByRole('status')).toContainText('El análisis superó 60 segundos')
   await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
   await page.getByRole('button', { name: 'Reiniciar motor' }).click()
   await expect(page.getByRole('status')).toHaveText(readyText)
@@ -221,4 +229,47 @@ test('El límite de 10 segundos descarta la sesión y permite volver a abrir', a
   await page.getByRole('button',{name:'Estadísticas',exact:true}).click()
   await page.getByText(/Todos los grupos ·/).click()
   await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'sesión nueva' })).toBeVisible()
+})
+
+test('V0.8: ficheros grandes, recuentos exactos y filtro sin perder métricas', async ({ page, browserName }, info) => {
+  test.setTimeout(90_000)
+  const atLimit = browserName === 'chromium' || process.env.LOGLENS_BENCH_MAX === '1'
+  const mib = atLimit ? 100 : 10
+  const count = atLimit ? 500_000 : 100_000
+  const bytes = mib * 1024 * 1024
+  const size = Math.floor(bytes / count)
+  const remainder = bytes % count
+  const path = info.outputPath('large-synthetic.log')
+  await mkdir(dirname(path), { recursive: true })
+  const output = await open(path, 'w')
+  try {
+    for (let start = 0; start < count; start += 5000) {
+      const batch = Array.from({ length: Math.min(5000, count - start) }, (_, index) => {
+        const i = start + index
+        const row = '2026-01-01T10:00:00Z ' + (i % 100 === 0 ? 'ERROR' : 'INFO') +
+          ' [api] OperationId=op-' + Math.floor(i / 2) + ' record ' + i + ' '
+        return row.padEnd(size - 1 + Number(i < remainder), 'x') + '\n'
+      }).join('')
+      await output.writeFile(batch)
+    }
+  } finally { await output.close() }
+
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await page.getByLabel('Archivo de logs').setInputFiles(path)
+  await expect(page.getByRole('status')).toHaveText('Texto plano: ' + count + ' coincidencias · 0 descartes.', { timeout: 60_000 })
+  await expect(page.locator('#file-size')).toHaveAttribute('data-bytes', String(bytes))
+  await expect(page.locator('#analysis-progress')).toBeHidden()
+  const initial = await page.locator('#engine-time').getAttribute('data-ms')
+  const rate = await page.locator('#engine-throughput').getAttribute('data-rate')
+  expect(Number(initial)).toBeGreaterThan(0)
+  expect(Number(rate)).toBeGreaterThan(0)
+
+  await page.getByText('Filtros de búsqueda', { exact: true }).click()
+  await page.getByLabel('Nivel', { exact: true }).selectOption('ERROR')
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await expect(page.getByRole('status')).toHaveText('Texto plano: ' + count / 100 + ' coincidencias · 0 descartes.', { timeout: 60_000 })
+  await expect(page.locator('#engine-time')).toHaveAttribute('data-ms', initial!)
+  await expect(page.locator('#engine-throughput')).toHaveAttribute('data-rate', rate!)
+  info.annotations.push({ type: 'rendimiento-v08', description: JSON.stringify({ mib, count, engineMs: Number(initial), recordsPerSecond: Number(rate) }) })
 })

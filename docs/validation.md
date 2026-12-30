@@ -2,6 +2,15 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.8.0 · 30 de diciembre de 2026
+
+- Límite de 100 MiB y 500 000 registros, incluido el filtrado y la paginación. Clasificación mediante índices compactos y una sola colección de registros, con rutinas marcadas sin duplicar mensajes. Búfer inicial de salida de 512 KiB para evitar repetir análisis grandes.
+- Porcentaje real de lectura, fases del Worker, cancelación y métrica de registros por segundo. Timeout de análisis de 60 s; sin porcentaje inventado dentro de Blood.
+- 65/65 pruebas Blood VM y nativo, check y lint correctos; 112 pruebas Playwright superadas (2 omitidas por diseño). Además, las tres pruebas a 100 MiB/500 000 registros superadas secuencialmente: Chromium 2,68 s (186 456 reg/s), Firefox 10,73 s (46 590 reg/s), WebKit 2,02 s (248 139 reg/s). Filtro exacto de 5 000 ERROR comprobado en cada navegador.
+- Mismo fichero sintético de 8 MiB/80 000 registros, WASM en Node 24: V0.7 382 ms y 238 MiB de memoria WASM reservada; V0.8 331 ms y 87 MiB (63 % menos memoria). V0.8: 10 MiB/100 000 registros en 425 ms; 50 MiB/500 000 en 2,52 s; 100 MiB/500 000 en 2,92 s TXT, 3,47 s CSV y 3,80 s JSONL con mensajes densos. No es una garantía de latencia ni de memoria total del navegador.
+- Verificados el límite de 500 001 registros, la cancelación del análisis activo de 100 MiB, la recuperación de una sesión nueva y las métricas sin desbordamiento a 360 y 1280 px. El informe JSON de la exportación real de 137 logs y cinco ejemplos sintéticos coincide exactamente con V0.7. Sin datos reales versionados.
+
+
 ## V0.7.0 · 30 de diciembre de 2026
 
 - Correlación explícita por tipo e ID exactos, con equivalencia UUID completa entre OperationId y GuidCode; los IDs de otros tipos no se fusionan. Los registros sin pareja se distinguen de los grupos vinculados.

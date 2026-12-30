@@ -1,4 +1,6 @@
-export const maxFile = 8 * 1024 * 1024
+export const maxFile = 100 * 1024 * 1024
+export const maxRecords = 500_000
+export const maxPage = Math.ceil(maxRecords / 20)
 export const levels = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL', 'UNKNOWN'] as const
 export type Format = 'csv' | 'jsonl' | 'text'
 export interface Filters {
@@ -54,6 +56,7 @@ export interface EngineTiming { engineMs: number; executions: number }
 
 export type Reply = Ids & (
   { type: 'ready' } |
+  { type: 'progress'; stage: 'copy' | 'analyze' | 'validate' } |
   { type: 'result'; result: Result; timing: EngineTiming } |
   { type: 'error'; error: 'load' | 'abi' | 'memory' }
 )
@@ -65,7 +68,7 @@ const limits = new Set(['queryBytes', 'containsBytes', 'lineBytes', 'fileBytes',
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
-const uint = (value: unknown, max = 80_000, min = 0): value is number =>
+const uint = (value: unknown, max = maxRecords, min = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 const position = (line: unknown, byteOffset: unknown) =>
   (line === null || uint(line, maxFile + 1, 1)) && (byteOffset === null || uint(byteOffset, maxFile))
@@ -87,8 +90,8 @@ export function parseResult(value: unknown, format: Format): Result {
     return value as unknown as DomainFailure
   }
   const { accepted, rejected, matched, undated, groupCount, bucketMinutes, warningCount } = value
-  if (value.ok !== true || value.format !== format || !uint(accepted, 80_000, 1) || !uint(rejected) ||
-      accepted + rejected > 80_000 || !uint(matched, accepted) || !uint(undated, matched) || !uint(value.httpDerived, matched) ||
+  if (value.ok !== true || value.format !== format || !uint(accepted, maxRecords, 1) || !uint(rejected) ||
+      accepted + rejected > maxRecords || !uint(matched, accepted) || !uint(undated, matched) || !uint(value.httpDerived, matched) ||
       !uint(groupCount, matched) || (matched > 0 && groupCount === 0) ||
       !uint(bucketMinutes, 20_000_000, 1) || (bucketMinutes & (bucketMinutes - 1)) !== 0 ||
       !uint(warningCount, accepted * 3)) throw bad()
@@ -127,7 +130,7 @@ export function parseResult(value: unknown, format: Format): Result {
   const row = (item: unknown, max: number): item is LogRow => record(item) &&
     uint(item.line, maxFile + 1, 1) && (item.timeUtc === null || utc(item.timeUtc)) &&
     level(item.level) && text(item.service, 128) && text(item.message, max) && typeof item.truncated === 'boolean'
-  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) || typeof value.groupByCorrelation !== "boolean" || typeof value.groupByTrace !== "boolean" ||
+  if (!uint(value.rowCount, matched) || !uint(value.page, maxPage) || !uint(value.groupLine, maxFile + 1) || typeof value.groupByCorrelation !== "boolean" || typeof value.groupByTrace !== "boolean" ||
       !Array.isArray(value.rows) || value.rows.length !== Math.max(0, Math.min(20, value.rowCount - value.page * 20)) ||
       !value.rows.every(item => row(item, 2048)) || (value.detail !== null && !row(value.detail, 65536)) ||
       typeof value.detailRawTruncated !== 'boolean' ||
@@ -148,7 +151,7 @@ export function parseResult(value: unknown, format: Format): Result {
       !value.routines.every(r => record(r) && findingGroup(r.group) && uint(r.maxGapSeconds, 20_000_000_000) && uint(r.maxLatencyMs, 1000)) ||
       !uint(value.routineReviewCount, groupCount) || !Array.isArray(value.routineReviews) || value.routineReviews.length !== Math.min(20, value.routineReviewCount) ||
       !value.routineReviews.every(r => record(r) && findingGroup(r.group) && ["missing_time","failure_signal","unpaired","slow_pair","varying_state","irregular_gap"].includes(String(r.reason))) ||
-      !uint(value.storyCount, matched - value.routineCount) || !uint(value.storyNotableCount, value.storyCount) || !uint(value.storyIncidentCount, value.storyNotableCount) || !uint(value.storyCorrelatedIncidents, value.storyIncidentCount) || !uint(value.storySingleIdIncidents, value.storyIncidentCount) || !uint(value.storyUnlinkedIncidents, value.storyIncidentCount) || value.storyCorrelatedIncidents + value.storySingleIdIncidents + value.storyUnlinkedIncidents !== value.storyIncidentCount || !uint(value.storyRecoveredCount, value.storyCorrelatedIncidents) || (value.storyScope !== "all" && value.storyScope !== "incidents") || !uint(value.storyPage, 10000) ||
+      !uint(value.storyCount, matched - value.routineCount) || !uint(value.storyNotableCount, value.storyCount) || !uint(value.storyIncidentCount, value.storyNotableCount) || !uint(value.storyCorrelatedIncidents, value.storyIncidentCount) || !uint(value.storySingleIdIncidents, value.storyIncidentCount) || !uint(value.storyUnlinkedIncidents, value.storyIncidentCount) || value.storyCorrelatedIncidents + value.storySingleIdIncidents + value.storyUnlinkedIncidents !== value.storyIncidentCount || !uint(value.storyRecoveredCount, value.storyCorrelatedIncidents) || (value.storyScope !== "all" && value.storyScope !== "incidents") || !uint(value.storyPage, maxPage) ||
       !Array.isArray(value.story) || value.story.length !== Math.max(0, Math.min(20, (value.storyScope === "incidents" ? value.storyIncidentCount : value.storyCount) - value.storyPage * 20)) ||
       !value.story.every(entry => record(entry) && text(entry.correlation, 160) && typeof entry.notable === "boolean" && level(entry.peakLevel) && (entry.incidentUtc === null || utc(entry.incidentUtc)) && uint(entry.count, matched, 1) &&
         (entry.firstUtc === null || utc(entry.firstUtc)) && (entry.lastUtc === null || utc(entry.lastUtc)) &&

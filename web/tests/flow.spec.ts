@@ -120,18 +120,18 @@ test('Tema y tablas sin desbordamiento de página a 360 y 1280 px', async ({ pag
 
 test('Cancelar una lectura pendiente no deja que sus bytes reemplacen la siguiente carga', async ({ page }) => {
   await page.addInitScript(() => {
-    const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () {
-      if (this.name !== 'pendiente.log') return read.call(this)
-      const synthetic = await read.call(this)
-      return new Promise(resolve => {
-        window.addEventListener('release-synthetic-read', () => resolve(synthetic), { once: true })
-      })
+    const read = FileReader.prototype.readAsArrayBuffer
+    FileReader.prototype.readAsArrayBuffer = function (file) {
+      if (!(file instanceof File) || file.name !== 'pendiente.log') return read.call(this, file)
+      this.dispatchEvent(new ProgressEvent('progress', {lengthComputable: true, loaded: 10, total: 20}))
+      window.addEventListener('release-synthetic-read', () => read.call(this, file), { once: true })
     }
   })
   await ready(page)
   await choose(page, { name: 'pendiente.log', contents: 'ERROR archivo pendiente' })
   await expect(page.getByRole('status')).toHaveText('Leyendo archivo…')
+  await expect(page.locator('#progress-bar')).toHaveJSProperty('value', 50)
+  await expect(page.locator('#progress-stage')).toContainText('50%')
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(page.getByRole('status')).toContainText('Análisis cancelado')
   await choose(page, { name: 'nuevo.log', contents: 'INFO archivo nuevo' })
@@ -305,12 +305,16 @@ test('Métricas de importación: tiempo real, bytes UTF-8 y nueva sesión', asyn
   expect(Number(initial)).toBeGreaterThanOrEqual(0)
   expect(Number.isFinite(Number(initial))).toBe(true)
   expect([1,2]).toContain(Number(await page.locator('#engine-time').getAttribute('data-executions')))
+  const rate = await page.locator('#engine-throughput').getAttribute('data-rate')
+  expect(Number(rate)).toBeGreaterThan(0)
+  await expect(page.locator('#analysis-progress')).toBeHidden()
   await expect(page.locator('#last-query-time')).toBeHidden()
   await page.getByText('Filtros de búsqueda',{exact:true}).click()
   await page.getByLabel('Nivel',{exact:true}).selectOption('WARN')
   await page.getByRole('button',{name:'Aplicar filtros'}).click()
   await expect(page.getByRole('status')).toContainText('1 coincidencia')
   await expect(page.locator('#engine-time')).toHaveAttribute('data-ms',initial!)
+  await expect(page.locator('#engine-throughput')).toHaveAttribute('data-rate',rate!)
   await expect(page.locator('#last-query-time')).toBeVisible()
   const next = '{"message":"replacement"}'
   await choose(page,{name:'new.jsonl',contents:next})

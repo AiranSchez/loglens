@@ -37,11 +37,15 @@ scope.onmessage = async ({ data }: MessageEvent<Command>) => {
     if (data.type === 'open') {
       if (format !== undefined) throw new Error('Archivo ya abierto')
       format = data.query.format
+      send({ ...ids(data), type: 'progress', stage: 'copy' })
       session.open(new Uint8Array(data.bytes))
     }
     if (data.type !== 'open' && data.type !== 'query') return
     if (format === undefined || data.query.format !== format) throw new Error('Formato de sesión inválido')
-    const result = parseResult(session.query(data.query), format)
+    send({ ...ids(data), type: 'progress', stage: 'analyze' })
+    const value = session.query(data.query)
+    send({ ...ids(data), type: 'progress', stage: 'validate' })
+    const result = parseResult(value, format)
     send({ ...ids(data), type: 'result', result, timing: session.timing })
   } catch (error) {
     const memory = error instanceof Error && error.message === 'Memoria WASM inválida'

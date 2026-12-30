@@ -9,7 +9,7 @@ fn query_model(request: [u8]) -> Query fails { DomainError } {
         fail domain("BAD_QUERY")
     }
     if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
-    if q.page > 10000 || q.storyPage > 10000 || !(q.storyMode == "all" || q.storyMode == "incidents" || q.storyMode == "auto") { fail domain("BAD_QUERY") }
+    if q.page > 25000 || q.storyPage > 25000 || !(q.storyMode == "all" || q.storyMode == "incidents" || q.storyMode == "auto") { fail domain("BAD_QUERY") }
     if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
     q
 }
@@ -131,7 +131,7 @@ fn compare_service(a: ServiceCount, b: ServiceCount) -> std.Ordering {
 fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     let q = query_model(request)?
     let filter = filters(q)?
-    if file.len() > 8388608 { fail limit("fileBytes", .None, .None) }
+    check_file_size(file.len())?
     try { std.bytes.validate_utf8(file)? } catch {
         std.Malformed { at } => fail DomainError { code: "INVALID_UTF8", byteOffset: .Some(at) }
     }
@@ -179,8 +179,12 @@ fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () 
     }
 }
 
+fn check_file_size(size: u64) -> () fails { DomainError } {
+    if size > 104857600 { fail limit("fileBytes", .None, .None) }
+}
+
 fn check_records(report: Report, line: u64, offset: u64) -> () fails { DomainError } {
-    if report.accepted + report.rejected > 80000 {
+    if report.accepted + report.rejected > 500000 {
         fail limit("records", .Some(line), .Some(offset))
     }
 }

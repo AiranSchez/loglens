@@ -36,6 +36,10 @@ const view = byId('report')
 const previousResult = byId('previous-result')
 const metrics = byId('import-metrics')
 const engineTime = byId('engine-time')
+const throughput = byId('engine-throughput')
+const progressPanel = byId('analysis-progress')
+const progressLabel = byId('progress-stage')
+const progressBar = byId<HTMLProgressElement>('progress-bar')
 const engineCalls = byId('engine-calls')
 const fileSize = byId('file-size')
 const fileName = byId('file-name')
@@ -50,11 +54,15 @@ interface Session {
   sequence: number
   ready: boolean
   reading: boolean
+  reader?: FileReader
+  stage?: "read" | "copy" | "analyze" | "validate"
+  readPercent?: number
   opened?: Format
   pending?: number
   query?: Query
   timer: number
   firstTiming?: EngineTiming
+  firstRecords?: number
 }
 
 const levelName = (name: string) => name === 'UNKNOWN' ? t('Desconocido','Unknown') : name
@@ -113,8 +121,28 @@ function filtersChanged(): boolean {
   return applied === undefined || JSON.stringify(applied) !== JSON.stringify(queryFor(applied.format))
 }
 
+function paintProgress(): void {
+  const working = session
+  progressPanel.hidden = !working || !working.stage || !busy()
+  if (!working?.stage || progressPanel.hidden) return
+  const labels = {
+    read: t('Lectura del archivo', 'Reading file'),
+    copy: t('Preparando memoria WASM', 'Preparing WASM memory'),
+    analyze: t('Motor Blood en ejecución', 'Blood engine running'),
+    validate: t('Validando el resultado', 'Validating result'),
+  }
+  if (working.stage === 'read' && working.readPercent !== undefined) {
+    progressBar.value = working.readPercent
+    progressLabel.textContent = labels.read + ' · ' + Math.floor(working.readPercent) + '%'
+  } else {
+    progressBar.removeAttribute('value')
+    progressLabel.textContent = labels[working.stage]
+  }
+}
+
 function updateControls(): void {
   const working = busy()
+  paintProgress()
   file.disabled = !session?.ready
   demo.disabled = !session?.ready || working
   byId('picker-caption').textContent = source ? t('Cambiar archivo','Change file') : t('Seleccionar archivo','Choose file')
@@ -146,6 +174,7 @@ function discard(keepAlive = false): void {
   session = undefined
   if (current) {
     clearTimeout(current.timer)
+    current.reader?.abort()
     if (graceful) {
       const message: Command = { version: 1, sessionId: current.id,
         requestId: current.sequence + 1, type: 'close' }
@@ -169,6 +198,8 @@ function clearReport(): void {
   investigationPanel.hidden = true
   lastQueryTime.hidden = true
   engineTime.textContent = fileSize.textContent = fileName.textContent = engineCalls.textContent = lastQueryTime.textContent = ""
+  throughput.textContent = ""
+  delete throughput.dataset.rate
   delete engineTime.dataset.ms
   delete engineTime.dataset.executions
   delete fileSize.dataset.bytes
@@ -203,11 +234,15 @@ function showMetrics(current: Session, timing: EngineTiming, first: boolean): vo
   if (!source || !Number.isFinite(timing.engineMs) || timing.engineMs < 0 || ![1, 2].includes(timing.executions)) return
   lastTiming = timing
   current.firstTiming ??= timing
+  current.firstRecords ??= report ? report.accepted + report.rejected : 0
   const initial = current.firstTiming
   engineTime.textContent = timeLabel(initial.engineMs)
   engineTime.dataset.ms = String(initial.engineMs)
   engineTime.dataset.executions = String(initial.executions)
   engineCalls.textContent = initial.executions === 1 ? t("1 ejecución de Blood", "1 Blood execution") : initial.executions + t(" ejecuciones (ajuste del búfer de salida)", " executions (output buffer resize)")
+  const rate = initial.engineMs > 0 ? current.firstRecords * 1000 / initial.engineMs : 0
+  throughput.textContent = rate > 0 ? Math.round(rate).toLocaleString(locale()) : "—"
+  throughput.dataset.rate = String(rate)
   fileSize.textContent = sizeLabel(source.size)
   fileSize.dataset.bytes = String(source.size)
   fileSize.title = source.size.toLocaleString(locale()) + " bytes"
@@ -278,7 +313,13 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       return
     }
     if (data.requestId !== current.pending) return
+    if (data.type === "progress") {
+      current.stage = data.stage
+      paintProgress()
+      return
+    }
     clearTimeout(current.timer)
+    current.stage = undefined
     current.pending = undefined
     if (data.type === 'error') {
       fatal(data.error === 'memory' ? 'El motor se quedó sin memoria. Reinícialo para intentarlo de nuevo.'
@@ -344,14 +385,15 @@ function send(current: Session, query: Query, bytes?: ArrayBuffer): void {
   const requestId = ++current.sequence
   current.pending = requestId
   current.query = query
+  current.stage = bytes === undefined ? "analyze" : "copy"
   const ids = { version: 1 as const, sessionId: current.id, requestId }
   const command: Command = bytes === undefined ? { ...ids, type: 'query', query }
     : { ...ids, type: 'open', query, bytes }
   current.timer = window.setTimeout(() => {
     if (session === current && current.pending === requestId) {
-      fatal('El análisis superó 10 segundos. Reinicia el motor para intentarlo de nuevo.')
+      fatal('El análisis superó 60 segundos. Reinicia el motor para intentarlo de nuevo.')
     }
-  }, 10_000)
+  }, 60_000)
   announce(bytes === undefined ? 'Aplicando filtros…' : 'Analizando archivo…')
   current.worker.postMessage(command, bytes === undefined ? [] : [bytes])
   updateControls()
@@ -375,7 +417,7 @@ function choose(files: File[]): void {
   }
   const next = files[0]
   if (next.size > maxFile) {
-    rejectSelection('El archivo supera el máximo de 8 MiB.')
+    rejectSelection('El archivo supera el máximo de 100 MiB.')
     return
   }
   const explicit = format.value
@@ -412,15 +454,39 @@ function rejectSelection(message: string): void {
   }
 }
 
+function readFile(current: Session, data: File): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    current.reader = reader
+    reader.onprogress = event => {
+      if (session !== current || !event.lengthComputable || event.total === 0) return
+      current.readPercent = event.loaded * 100 / event.total
+      paintProgress()
+    }
+    reader.onload = () => {
+      current.reader = undefined
+      if (reader.result instanceof ArrayBuffer) resolve(reader.result)
+      else reject(new Error('Invalid file data'))
+    }
+    reader.onerror = reader.onabort = () => {
+      current.reader = undefined
+      reject(new Error('File read interrupted'))
+    }
+    reader.readAsArrayBuffer(data)
+  })
+}
+
 async function open(current: Session, data: File, chosen: Format): Promise<void> {
   clearReport()
   source = data
   waitingFormat = false
   current.reading = true
+  current.stage = "read"
+  current.readPercent = 0
   announce('Leyendo archivo…')
   updateControls()
   try {
-    const bytes = demoSource?.file === data ? demoSource.bytes.slice(0) : await data.arrayBuffer()
+    const bytes = demoSource?.file === data ? demoSource.bytes.slice(0) : await readFile(current, data)
     if (session !== current) return
     current.reading = false
     current.opened = chosen
@@ -440,7 +506,7 @@ const errorLabels: Record<string, string> = {
 }
 const limitLabels: Record<string, string> = {
   queryBytes: '4 KiB por consulta', containsBytes: '256 bytes de búsqueda',
-  lineBytes: '64 KiB por línea', fileBytes: '8 MiB por archivo', records: '80 000 registros',
+  lineBytes: '64 KiB por línea', fileBytes: '100 MiB por archivo', records: '500 000 registros',
   services: '256 servicios', serviceBytes: '128 bytes por servicio',
   fieldBytes: '64 KiB por campo CSV', columns: '128 columnas',
 }

@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.7.0</span>
+          <h1>LogLens</h1><span class="version">v0.8.0</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -40,7 +40,7 @@
         <div class="upload-box">
           <div class="upload-instruction">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <div><strong data-en="Drop a log file here">Arrastra un archivo de logs aquí</strong><p data-en="CSV, JSONL, NDJSON, TXT or LOG · up to 8 MiB">CSV, JSONL, NDJSON, TXT o LOG · hasta 8 MiB</p></div>
+            <div><strong data-en="Drop a log file here">Arrastra un archivo de logs aquí</strong><p data-en="CSV, JSONL, NDJSON, TXT or LOG · up to 100 MiB">CSV, JSONL, NDJSON, TXT o LOG · hasta 100 MiB</p></div>
           </div>
           <div class="controls upload-fields">
           <div class="field"><label for="format" data-en="Format">Formato</label>
@@ -53,7 +53,7 @@
           </div>
           <div class="field"><label for="file" data-en="Log file">Archivo de logs</label><div class="file-picker"><span id="picker-caption" aria-hidden="true">Seleccionar archivo</span><input id="file" type="file" aria-describedby="limits" disabled></div></div>
           </div>
-          <small id="limits" class="muted" data-en="One file, up to 8 MiB and 80,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services.">Un archivo, hasta 8 MiB y 80 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios.</small>
+          <small id="limits" class="muted" data-en="One file, up to 100 MiB and 500,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services. Large files may require a desktop computer.">Un archivo, hasta 100 MiB y 500 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios. Los archivos grandes pueden requerir un ordenador.</small>
         </div>
         <div class="demo-strip"><div><strong data-en="No file at hand?">¿No tienes un archivo a mano?</strong><p data-en="Explore a synthetic example with repeated activity and a recovered incident.">Explora un ejemplo ficticio con actividad repetida y una incidencia recuperada.</p></div><button type="button" id="demo" class="primary" data-en="Try the demo" disabled>Probar demo</button></div>
         <div class="actions">
@@ -62,6 +62,10 @@
           <button id="retry" type="button" hidden data-en="Restart engine">Reiniciar motor</button>
         </div>
         <p id="status" role="status" aria-live="polite">Iniciando motor…</p>
+        <div id="analysis-progress" class="analysis-progress" hidden>
+          <label for="progress-bar" id="progress-stage"></label>
+          <progress id="progress-bar" max="100"></progress>
+        </div>
         </div>
       </section>
       <details id="filters-panel" class="panel disclosure" hidden>
@@ -97,6 +101,11 @@
               <dt data-en="File size">Tamaño del archivo</dt>
               <dd id="file-size"></dd>
               <small id="file-name"></small>
+            </div>
+            <div>
+              <dt data-en="Records / sec">Registros / s</dt>
+              <dd id="engine-throughput"></dd>
+              <small data-en="Initial Blood analysis">Análisis inicial de Blood</small>
             </div>
           </dl>
           <div class="metric-caption"><span data-en="WASM execution time · initial analysis, excluding disk reads and rendering.">Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>

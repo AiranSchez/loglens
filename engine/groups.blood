@@ -8,6 +8,7 @@ struct GroupItem {
     line: u64
     time: Option<i64>
     signals: Signals = Signals {}
+    folded: bool = false
 }
 
 struct RankedGroup {
@@ -53,10 +54,19 @@ fn compare_key(a: GroupItem, b: GroupItem) -> std.Ordering {
     std.bytes.cmp(a.template, b.template)
 }
 
-fn compare_rank(a: RankedGroup, b: RankedGroup) -> std.Ordering {
+@derive(Copy)
+struct RankedIndex {
+    start: u64
+    sample: u64
+    count: u64
+    first: Option<i64>
+    last: Option<i64>
+}
+
+fn compare_rank(a: RankedIndex, b: RankedIndex) -> std.Ordering {
     if a.count > b.count { return .Less }
     if a.count < b.count { return .Greater }
-    compare_key(a.key, b.key)
+    if a.start < b.start { .Less } else if a.start > b.start { .Greater } else { .Equal }
 }
 
 fn materialize(group: RankedGroup) -> Group {
@@ -73,16 +83,21 @@ fn materialize(group: RankedGroup) -> Group {
     }
 }
 
-fn ranked_range(items: [GroupItem]) -> RankedGroup {
-    let result = RankedGroup { key: items[0].clone(), count: items.len(), first: .None, last: .None }
-    for item in items {
-        if item.line < result.key.line { result.key = item.clone() }
+fn ranked_range(items: [GroupItem], start: u64, end: u64) -> RankedIndex {
+    let result = RankedIndex { start, sample: start, count: end - start, first: .None, last: .None }
+    for i in start..end {
+        let item = items[i]
+        if item.line < items[result.sample].line { result.sample = i }
         if item.time is .Some(ns) {
             if ns < (result.first ?? std.i64.MAX) || result.first is .None { result.first = .Some(ns) }
             if ns > (result.last ?? std.i64.MIN) || result.last is .None { result.last = .Some(ns) }
         }
     }
     result
+}
+
+fn ranked_group(items: [GroupItem], key: RankedIndex) -> RankedGroup {
+    RankedGroup { key: items[key.sample].clone(), count: key.count, first: key.first, last: key.last }
 }
 
 fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_mode: str) {
@@ -92,38 +107,37 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_
         if order >= 3 && order <= 5 && item.signals.correlation != "" { incident_keys.insert(item.signals.correlation.clone(), true) }
     }
     let pairs = route_pairs(items.view_of())
-    let remaining = Vec.new<GroupItem>()
     items.sort_by(compare_key)
-    let slice = items.view_of()
-    let ranked = Vec.new<RankedGroup>()
+    let ranked = Vec.new<RankedIndex>()
     let start: u64 = 0
-    while start < slice.len() {
+    while start < items.len() {
         let end = start + 1
-        while end < slice.len() && compare_key(slice[start], slice[end]) == .Equal { end = end + 1 }
-        let group = ranked_range(slice[start..end])
-        let protected = for item in slice[start..end] {
+        while end < items.len() && compare_key(items[start], items[end]) == .Equal { end = end + 1 }
+        let key = ranked_range(items.view_of(), start, end)
+        let protected = for item in items.view_of()[start..end] {
             if incident_keys.lookup(item.signals.correlation) is .Some(_) { break true }
         } else { false }
-        if !protected && routine(slice[start..end], group, pairs, mut report) {
-            ()
-        } else {
-            for item in slice[start..end] { remaining.push(item.clone()) }
+        if !protected && key.count >= 12 && level_order(items[key.sample].level) <= 2 {
+            let group = ranked_group(items.view_of(), key)
+            if routine(items.view_of()[start..end], group, pairs, mut report) {
+                for i in start..end { items[i].folded = true }
+            }
         }
-        ranked.push(group)
+        ranked.push(key)
         start = end
     }
-    build_story(mut remaining, story_page, story_mode, mut report)
     ranked.sort_by(compare_rank)
     report.groupCount = ranked.len()
     for key in ranked.view_of()[..std.num.min(ranked.len(), 20)] {
-        report.groups.push(materialize(key))
+        report.groups.push(materialize(ranked_group(items.view_of(), key)))
     }
     for severity in ["FATAL", "ERROR", "WARN"] {
         let count: u64 = 0
         for key in ranked.view_of() {
-            if key.key.level != severity { continue }
+            if items[key.sample].level != severity { continue }
             report.findingCount = report.findingCount + 1
             if count >= 50 { continue }
+            let key = ranked_group(items.view_of(), key)
             let length = std.text.len(key.key.message)
             let end = std.num.min(length, 512)
             while !std.text.is_char_boundary(key.key.message, end) { end = end - 1 }
@@ -131,4 +145,5 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_
             count = count + 1
         }
     }
+    build_story(mut items, story_page, story_mode, mut report)
 }

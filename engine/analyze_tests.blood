@@ -46,12 +46,19 @@ test "Límites exactos: búsqueda, consulta, línea, archivo y registros" {
     assert domain_for("texto", filter_json("", "", std.text.repeat("a", 257), "", "")) == "LIMIT"
     assert domain_for(std.text.repeat("x", 65536), base) == "OK"
     assert domain_for(std.text.repeat("x", 65537), base) == "LIMIT"
-    let line = "${std.text.repeat(" ", 65534)}x\n"
-    let file = std.text.repeat(line, 128)
-    assert domain_for(file, base) == "OK"
-    assert domain_for("${file}x", base) == "LIMIT"
-    assert domain_for(std.text.repeat("x\n", 80000), base) == "OK"
-    assert domain_for(std.text.repeat("x\n", 80001), base) == "LIMIT"
+    check_file_size(104857600)?
+    let file_limit = try { check_file_size(104857601)?; false } catch { problem => problem.limit == .Some("fileBytes") }
+    assert file_limit
+    let report = start_report("text")
+    report.accepted = 499999
+    report.rejected = 1
+    check_records(report, 500000, 1000000)?
+    report.rejected = 2
+    let record_limit = try { check_records(report, 500001, 1000002)?; false } catch {
+        problem => problem.limit == .Some("records") && problem.line == .Some(500001)
+    }
+    assert record_limit
+    assert domain_for(std.text.repeat("x\n", 80001), base) == "OK"
 }
 
 test "Límites exactos: servicio y número de servicios" {

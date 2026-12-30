@@ -42,7 +42,7 @@ export class WasmSession {
     return { engineMs: this.engineMs, executions: this.executions }
   }
 
-  constructor(private readonly engine: EngineExports, private readonly outputSize = 64 * 1024) {}
+  constructor(private readonly engine: EngineExports, private readonly outputSize = 512 * 1024) {}
 
   open(bytes: Uint8Array<ArrayBuffer>): void {
     this.run(() => {

@@ -25,6 +25,7 @@ fn chronological(a: GroupItem, b: GroupItem) -> std.Ordering {
 }
 
 fn compare_story_key(a: GroupItem, b: GroupItem) -> std.Ordering {
+    if a.folded != b.folded { return if a.folded { .Greater } else { .Less } }
     let key = std.bytes.cmp(a.signals.correlation, b.signals.correlation)
     if key != .Equal { return key }
     chronological(a, b)
@@ -69,7 +70,7 @@ fn story_step(item: GroupItem) -> StoryStep {
 
 fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Report) {
     items.sort_by(compare_story_key)
-    let rows = items.view_of()
+    let rows = items.view_of()[..items.len() - report.routineCount]
     let ranges = Vec.new<StoryRange>()
     let start: u64 = 0
     while start < rows.len() {

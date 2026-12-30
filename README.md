@@ -1,4 +1,4 @@
-# LogLens · 0.7.0
+# LogLens · 0.8.0
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -78,7 +78,7 @@ timestamp,level,service,message
 {"timestamp":"2026-01-01T10:01:05Z","level":"ERROR","service":"api","message":"Aviso sintético"}
 ```
 
-Un archivo UTF-8 de hasta **8 MiB**, **80 000 registros** no vacíos,
+Un archivo UTF-8 de hasta **100 MiB**, **500 000 registros** no vacíos,
 **64 KiB** por línea o campo CSV, **128 columnas**, y **256 servicios** con
 hasta **128 bytes** por nombre. La búsqueda es literal y distingue mayúsculas
 y acentos (hasta 256 bytes UTF-8). Las fechas se muestran en UTC; al filtrar
@@ -178,3 +178,35 @@ conocida. No prueba una causa raíz ni que el sistema entero se haya recuperado.
 Los recuentos se refieren a la selección actual; los originales siguen
 accesibles. Prueba [interleaved-incidents.jsonl](examples/interleaved-incidents.jsonl):
 dos operaciones intercaladas, una recuperación registrada y un error sin ID.
+
+## Rendimiento (0.8)
+
+El motor admite hasta 100 MiB y 500 000 registros no vacíos (ambos límites
+se aplican). Mantiene una sola colección de registros: las clasificaciones
+usan índices compactos y las rutinas se marcan sin duplicar sus mensajes.
+El informe y el acceso a los originales conservan la misma semántica.
+
+Durante la lectura se muestra el porcentaje real de bytes leídos. Mientras
+Blood ejecuta el análisis síncrono en el Worker, se indican sus fases sin
+inventar un porcentaje; puedes cancelar la lectura o terminar el Worker en
+cualquier momento. Una consulta tiene un máximo de 60 segundos. Los ficheros
+grandes necesitan más memoria y pueden no caber en dispositivos móviles.
+El encabezado muestra registros procesados por segundo (aceptados y
+descartados / tiempo inicial de ejecución WASM), conservando el valor al
+filtrar. El tiempo no incluye la lectura ni el renderizado.
+
+Para medir el motor en el mismo equipo, desde `web/`, con el WASM compilado:
+
+```sh
+node scripts/benchmark.mjs 8 80000 text
+node scripts/benchmark.mjs 10 100000 text
+node scripts/benchmark.mjs 50 500000 text
+node scripts/benchmark.mjs 100 500000 text src/generated/loglens.wasm dense
+node scripts/benchmark.mjs 100 500000 csv src/generated/loglens.wasm dense
+node scripts/benchmark.mjs 100 500000 jsonl src/generated/loglens.wasm dense
+```
+
+La prueba de navegador usa 100 MiB en Chromium y 10 MiB en Firefox/WebKit;
+para comprobar el máximo en los tres, ejecuta
+`LOGLENS_BENCH_MAX=1 npm test -- --grep 'V0.8: ficheros grandes' --workers=1`.
+Las muestras de rendimiento son sintéticas y no se guardan en el repositorio.
