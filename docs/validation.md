@@ -2,6 +2,12 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.3.2 · 30 de diciembre de 2026
+
+- Vista de incidencias automática cuando hay WARN/ERROR/FATAL. Agrupa por identificador, ordena por primera incidencia, conserva la primera incidencia aun en correlaciones de más de 20 registros y permite recuperar la vista completa mediante un selector.
+- Resumen compacto de los tipos de incidencias más frecuentes. Diferencia los registros operativos repetidos de los patrones periódicos plegados.
+- 43/43 pruebas Blood en VM y nativo, check y lint sin hallazgos; 76 pruebas de navegador superadas (2 benchmarks omitidos por diseño), compilación correcta. Prueba local con un fichero real adicional: la vista de incidencias coincide con los warnings reconocidos; cambio a actividad completa, detalle original y ancho móvil comprobados. Sin datos reales versionados.
+
 ## V0.3.1 · 30 de diciembre de 2026
 
 - Cronología visual compacta por día y hora UTC, con duración observada, gravedad máxima y número de registros. Los pasos y originales se despliegan bajo petición en el propio evento; el explorador puede filtrar por el identificador correlacionado completo.

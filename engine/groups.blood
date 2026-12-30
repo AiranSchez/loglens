@@ -85,7 +85,7 @@ fn ranked_range(items: [GroupItem]) -> RankedGroup {
     result
 }
 
-fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64) {
+fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_mode: str) {
     let pairs = route_pairs(items.view_of())
     let remaining = Vec.new<GroupItem>()
     items.sort_by(compare_key)
@@ -104,7 +104,7 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64) {
         ranked.push(group)
         start = end
     }
-    build_story(mut remaining, story_page, mut report)
+    build_story(mut remaining, story_page, story_mode, mut report)
     ranked.sort_by(compare_rank)
     report.groupCount = ranked.len()
     for key in ranked.view_of()[..std.num.min(ranked.len(), 20)] {

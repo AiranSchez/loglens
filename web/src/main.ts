@@ -1,7 +1,7 @@
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
-  type Query, type Reply, type Report } from './protocol'
+  type Query, type Reply, type Report, type StoryMode } from './protocol'
 import { renderReport } from './render'
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -60,6 +60,7 @@ let restoreStoryFocus = 0
 let page = 0
 let detailLine = 0
 let storyPage = 0
+let storyMode: StoryMode = "auto"
 let downloadURL: string | undefined
 
 function announce(message: string, error = false): void {
@@ -78,7 +79,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, page, detailLine, storyPage,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, page, detailLine, storyPage, storyMode,
   }
 }
 
@@ -140,6 +141,7 @@ function clearReport(): void {
   downloadError = false
   filters.reset()
   groupLine = page = detailLine = storyPage = 0
+  storyMode = "auto"
   groupByCorrelation = storyDetail = false
   restoreStoryFocus = 0
   selectOptions(service, [], name => name)
@@ -201,7 +203,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
     downloadError = false
     if (dataResult.ok) {
       const firstResult = !report
-      const storyChanged = report?.storyPage !== dataResult.storyPage
+      const storyChanged = report?.storyPage !== dataResult.storyPage || report?.storyScope !== dataResult.storyScope
       report = dataResult
       applied = current.query
       selectOptions(service, report.services.map(item => item.name), name => name)
@@ -222,6 +224,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
           restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
           storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByCorrelation = false
         }
+        if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
         if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
         send(session, queryFor(session.opened))
       })
@@ -401,6 +404,7 @@ function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
   groupLine = page = detailLine = storyPage = 0
+  storyMode = "auto"
   groupByCorrelation = storyDetail = false
   restoreStoryFocus = 0
   const query = queryFor(current.opened)

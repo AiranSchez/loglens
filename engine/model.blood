@@ -14,6 +14,7 @@ struct Query {
     page: u64 = 0
     detailLine: u64 = 0
     storyPage: u64 = 0
+    storyMode: str = "all"
 }
 
 @derive(std.Json)
@@ -75,6 +76,7 @@ struct StoryEntry {
     correlation: str
     notable: bool
     peakLevel: str
+    incidentUtc: Option<str>
     count: u64
     firstUtc: Option<str>
     lastUtc: Option<str>
@@ -124,6 +126,8 @@ struct Report {
     routineReviews: Vec<RoutineReview> = Vec.new()
     storyCount: u64 = 0
     storyNotableCount: u64 = 0
+    storyIncidentCount: u64 = 0
+    storyScope: str = "all"
     storyPage: u64 = 0
     story: Vec<StoryEntry> = Vec.new()
 }

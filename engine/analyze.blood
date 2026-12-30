@@ -9,7 +9,7 @@ fn query_model(request: [u8]) -> Query fails { DomainError } {
         fail domain("BAD_QUERY")
     }
     if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
-    if q.page > 10000 || q.storyPage > 10000 { fail domain("BAD_QUERY") }
+    if q.page > 10000 || q.storyPage > 10000 || !(q.storyMode == "all" || q.storyMode == "incidents" || q.storyMode == "auto") { fail domain("BAD_QUERY") }
     if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
     q
 }
@@ -149,7 +149,7 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     }
     analysis.report.firstUtc = match analysis.first { .Some(ns) => .Some(utc(ns)), .None => .None }
     analysis.report.lastUtc = match analysis.last { .Some(ns) => .Some(utc(ns)), .None => .None }
-    groups(mut analysis.items, mut analysis.report, q.storyPage)
+    groups(mut analysis.items, mut analysis.report, q.storyPage, q.storyMode)
     explore(mut analysis.items, q, mut analysis.report)
     if analysis.report.detail is .None {
         analysis.report.detailRaw = .None

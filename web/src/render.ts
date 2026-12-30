@@ -1,7 +1,7 @@
 import { diagnosisName } from './markdown'
 import { summary, findings, chronology, disclosure } from './dashboard'
 import { narrative } from './narrative'
-import type { Count, Report } from './protocol'
+import type { Count, Report, StoryMode } from './protocol'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -57,7 +57,7 @@ function empty(title: string): HTMLElement {
   return paragraph
 }
 
-type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number }
+type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number; storyMode?: StoryMode }
 
 function action(label: string, run: () => void, boundary = false): HTMLButtonElement {
   const button = element('button', label)
@@ -90,6 +90,7 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
     group: line => action("Ver patrón", () => select({group: line})),
     correlated: line => action("Ver todos los registros correlacionados", () => select({correlation: line})),
     page: (label, page, boundary) => action(label, () => select({storyPage: page}), boundary),
+    scope: (label, mode, active) => { const button = action(label, () => select({storyMode: mode}), active); button.setAttribute("aria-pressed", String(active)); return button },
     expanded, otherOpen, detail: storyDetail ? report.detail : null, detailRaw: storyDetail ? report.detailRaw : null, detailRawTruncated: report.detailRawTruncated,
   }))
   const repeated = element('section')
