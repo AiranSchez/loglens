@@ -17,6 +17,7 @@ export interface Group {
 export interface LogRow {
   line: number; timeUtc: string | null; level: string; service: string; message: string; truncated: boolean
 }
+export interface Finding { group: Group; sample: string }
 export interface Bucket {
   startUtc: string; clipped: boolean; count: number; warn: number; error: number; fatal: number
 }
@@ -27,6 +28,7 @@ export interface Report {
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
   rows: LogRow[]; rowCount: number; page: number; groupLine: number; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
+  coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]
 }
 export interface DomainFailure extends Diagnosis {
   version: 1; ok: false; limit: string | null
@@ -118,5 +120,13 @@ export function parseResult(value: unknown, format: Format): Result {
       !value.rows.every(item => row(item, 2048)) || (value.detail !== null && !row(value.detail, 65536)) ||
       typeof value.detailRawTruncated !== 'boolean' ||
       (value.detail === null ? value.detailRaw !== null || value.detailRawTruncated : !text(value.detailRaw, 32768))) throw bad()
+  const findingGroup = (group: unknown) => record(group) && level(group.level) &&
+    text(group.service, 128) && text(group.template, 240) && typeof group.truncated === 'boolean' &&
+    uint(group.count, matched, 1) && uint(group.sampleLine, maxFile + 1, 1) &&
+    ((group.firstUtc === null && group.lastUtc === null) || (utc(group.firstUtc) && utc(group.lastUtc)))
+  if ((value.coverage !== null && !text(value.coverage, 512)) ||
+      !((value.firstUtc === null && value.lastUtc === null) || (utc(value.firstUtc) && utc(value.lastUtc))) ||
+      !Array.isArray(value.findings) || value.findings.length > 15 || !value.findings.every(f =>
+        record(f) && findingGroup(f.group) && text(f.sample, 512))) throw bad()
   return value as unknown as Report
 }

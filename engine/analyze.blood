@@ -36,6 +36,8 @@ struct Analysis {
     report: Report
     filter: Filter
     detailLine: u64
+    first: Option<i64> = .None
+    last: Option<i64> = .None
     services: Vec<ServiceCount> = Vec.new()
     items: Vec<GroupItem> = Vec.new()
     incidents: Vec<Incident> = Vec.new()
@@ -86,8 +88,12 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
             analysis.report.detailRaw = .Some(std.text.from_utf8_slice(raw[..end]) ?? "")
             analysis.report.detailRawTruncated = end != raw.len()
         }
+        if event.time is .Some(ns) {
+            if analysis.first is .None || ns < (analysis.first ?? std.i64.MAX) { analysis.first = .Some(ns) }
+            if analysis.last is .None || ns > (analysis.last ?? std.i64.MIN) { analysis.last = .Some(ns) }
+        }
         analysis.items.push(GroupItem {
-            level: event.level.clone(), service: event.service.clone(), template: template_for(event.message), message: event.message.clone(),
+            level: event.level.clone(), service: event.service.clone(), template: template_for(if event.pattern == "" { event.message } else { event.pattern }), message: event.message.clone(),
             line: event.line, time: event.time,
         })
         let order = level_order(event.level)
@@ -143,6 +149,8 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     for entry in analysis.services {
         analysis.report.services.push(Count { name: entry.name.clone(), count: entry.matched })
     }
+    analysis.report.firstUtc = match analysis.first { .Some(ns) => .Some(utc(ns)), .None => .None }
+    analysis.report.lastUtc = match analysis.last { .Some(ns) => .Some(utc(ns)), .None => .None }
     groups(mut analysis.items, mut analysis.report)
     explore(mut analysis.items, q, mut analysis.report)
     if analysis.report.detail is .None {
@@ -161,7 +169,9 @@ fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () 
         let end = std.bytes.next_line(bytes, mut cursor)
         let offset = start + bom
         let raw = bytes[start..end]
+        if !jsonl && grafana_metadata(raw, line, mut analysis.report) { line = line + 1; continue }
         let event = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
+            else if grafana_fields(raw) is .Some(fields) { structured(enrich(move fields), line, offset, mut analysis.report)? }
             else { text_event(raw, line, offset)? }
         if event is .Some(e) { count_event(mut analysis, e, offset, raw)? }
         line = line + 1

@@ -38,6 +38,13 @@ export function markdown(report: Report, query: Query): string {
     `- Avisos: ${report.warningCount}`, `- Coincidencias: ${report.matched}`,
     `- Sin fecha entre las coincidencias: ${report.undated}`, '',
     ...(report.matched === 0 ? ['No hay coincidencias con estos filtros.', ''] : []),
+    '## Hallazgos prioritarios', '',
+    ...(!report.findings.length ? ['No hay errores ni advertencias reconocidos en la selección.'] :
+      report.findings.map(({ group, sample }) =>
+        `- ${group.level} · ${literal(group.service)} · ${group.count} registros: ${literal(sample)}`)), '',
+    ...(report.firstUtc && report.lastUtc ? [`Periodo observado (UTC): ${report.firstUtc} – ${report.lastUtc}.`, ''] : []),
+    ...(report.coverage ? [`Cobertura de la exportación: ${literal(report.coverage)}.`, ''] : []),
+    'Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.', '',
     '## Niveles', '', ...table(['Nivel', 'Coincidencias'], report.levels.map(x => [x.name, x.count])), '',
     '## Servicios', '', ...table(['Servicio', 'Coincidencias'], report.services.map(x => [literal(x.name), x.count])), '',
     `## Grupos · ${report.groups.length} de ${report.groupCount}`, '',

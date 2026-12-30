@@ -1,4 +1,4 @@
-# LogLens · 0.2.0
+# LogLens · 0.2.1
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -42,7 +42,7 @@ vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
 
 En CSV y JSONL, las claves reconocidas son `message/msg/line`,
 `timestamp/time/ts`, `level/severity` y `service/app/source`.
-También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
+Reconoce los TXT exportados desde Grafana (cabecera de cobertura, epoch ms, fecha ISO y mensaje separado por tabuladores) y CSV con Date/Time/Line, etiquetas source y service_name simultáneas. La cabecera de exportación no cuenta como evento. También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
 
 La fecha y los demás metadatos son opcionales. Ejemplos artificiales:
 
@@ -69,7 +69,7 @@ coinciden con un rango temporal.
 
 ## Explorar incidencias
 
-Los grupos conservan los números y códigos de error y solo normalizan los espacios. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
+Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El resumen prioriza errores/advertencias, muestra un ejemplo original, intervalo observado, cobertura declarada y actividad más frecuente. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
 
 ## Privacidad y descarga
 

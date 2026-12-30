@@ -20,6 +20,17 @@ Formato: Texto plano
 - Coincidencias: 6
 - Sin fecha entre las coincidencias: 2
 
+## Hallazgos prioritarios
+
+- ERROR · api · 1 registros: Pedido 123
+- ERROR · api · 1 registros: Pedido 456
+- ERROR · cola · 1 registros: Falló envío
+- WARN · cola · 1 registros: Reintento 東京 🚀
+
+Periodo observado (UTC): 2026-01-01T10:00:00Z – 2026-01-01T10:02:00Z.
+
+Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.
+
 ## Niveles
 
 | Nivel | Coincidencias |

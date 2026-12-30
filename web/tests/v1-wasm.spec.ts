@@ -44,6 +44,7 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
     const normalized = {
       ...report, format: null, groups: groups.map(g => ({ ...g, sampleLine: Number(g.sampleLine) - lineOffset })),
       rows: (report.rows as Record<string, unknown>[]).map(row => ({ ...row, line: Number(row.line) - lineOffset })),
+      findings: (report.findings as {group: Record<string, unknown>; sample: string}[]).map(f => ({...f, group: {...f.group, sampleLine: Number(f.group.sampleLine) - lineOffset}})),
     }
     if (previous !== undefined) expect(normalized).toEqual(previous)
     previous = normalized

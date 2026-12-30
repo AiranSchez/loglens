@@ -180,3 +180,37 @@ test('Explorador: importar JSON .NET y CSV con Line JSON de Grafana', async ({ p
   await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
   await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
 })
+
+test('Exportaciones Grafana TXT y CSV: resumen útil y cobertura parcial', async ({ page }) => {
+  await ready(page)
+  const record = { Timestamp: '2026-01-01T10:00:00Z', LogLevel: 'Warning',
+    Message: 'Example queue delayed', Category: 'Example.Worker' }
+  const payload = 'message=' + JSON.stringify(JSON.stringify(record)) + ' '
+  const plain = 'message=' + JSON.stringify('2026-01-01 10:00:01.000 +00:00 info: [EXAMPLE] OK')
+  const txt = '"2 lines shown — 50% of 1h"\nTotal bytes processed: "1 MB"\nCommon labels: {}\n\n\n' +
+    '1767261600000\t2026-01-01T10:00:00Z\t' + payload + '\n' +
+    '1767261601000\t2026-01-01T10:00:01Z\t' + plain
+  await choose(page, {name: 'sample.txt', contents: txt})
+  await expect(page.getByRole('status')).toHaveText('Texto plano: 2 coincidencias · 0 descartes.')
+  const summary = page.locator('.summary')
+  await expect(summary).toContainText('1 advertencia')
+  await expect(summary).toContainText('Example queue delayed')
+  await expect(summary).toContainText('50%')
+  await expect(summary).toContainText('2026-01-01T10:00:00Z')
+  await expect(summary).not.toContainText('sin nivel reconocido')
+  const csv = 'Date,Time,Line,tsNs,detected_level,level,service_name,source\n' +
+    '2026-01-01T10:00:00Z,1767261600000,"' + payload.replaceAll('"','""') +
+    '",1767261600000000000,warn,WARN,example-docker,worker\n'
+  await choose(page, {name: 'sample.csv', contents: csv})
+  await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await expect(summary).toContainText('WARN · worker')
+  await expect(summary).not.toContainText('50%')
+  await expect(await download(page)).toContain('Example queue delayed')
+})
+
+
+test('El resumen no interpreta registros sin nivel como ausencia de errores', async ({ page }) => {
+  await ready(page)
+  await choose(page, {name: 'unknown.log', contents: 'registro sin nivel'})
+  await expect(page.locator('.summary')).toContainText('No se puede determinar si contienen errores')
+})

@@ -50,6 +50,9 @@ struct LogRow {
 }
 
 @derive(std.Json)
+struct Finding { group: Group, sample: str }
+
+@derive(std.Json)
 struct Bucket {
     startUtc: str
     clipped: bool
@@ -86,6 +89,10 @@ struct Report {
     detail: Option<LogRow> = .None
     detailRaw: Option<str> = .None
     detailRawTruncated: bool = false
+    coverage: Option<str> = .None
+    firstUtc: Option<str> = .None
+    lastUtc: Option<str> = .None
+    findings: Vec<Finding> = Vec.new()
 }
 
 struct Event {
@@ -94,6 +101,7 @@ struct Event {
     level: str
     service: str
     message: str
+    pattern: str = ""
 }
 
 fn domain(code: str) -> DomainError { DomainError { code: code.clone() } }

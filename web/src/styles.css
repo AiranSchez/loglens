@@ -62,3 +62,10 @@ caption { text-align: start; margin: .15rem 0 .65rem; font-weight: 700; font-siz
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .75rem; }
 
 .log-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflow: auto; padding: .75rem; border: 1px solid var(--line); }
+
+.summary { border-left: 4px solid var(--accent); }
+.summary p, .finding p { overflow-wrap: anywhere; }
+.summary-error, .summary-warning { font-weight: 700; color: var(--attention); }
+.summary-ok { font-weight: 700; color: var(--accent); }
+.finding { border-top: 1px solid var(--line); padding: .8rem 0; }
+.finding small { display: block; margin-bottom: .4rem; color: var(--muted); }

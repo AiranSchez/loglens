@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.2.1 · 30 de diciembre de 2026
+
+- Soporte para exportaciones TXT tabuladas y CSV completos de Grafana, incluyendo metadatos de cobertura, payloads JSON escapados y líneas de consola. Se usan alias de CSV por prioridad en el perfil Grafana en lugar de rechazarlos indiscriminadamente.
+- Los resúmenes destacan errores y avisos con ejemplos, primera/última aparición, cobertura, actividad dominante y registros sin nivel. Las plantillas declaradas se usan con discriminadores de error y contexto; los registros no estructurados conservan códigos exactos.
+- 34/34 pruebas de Blood en VM y nativo, check y lint correctos. 70 pruebas de Playwright superadas en Chromium, Firefox y WebKit, 2 benchmarks omitidos por diseño, 0 fallos; build correcto. Benchmark sintético de 8 MiB: 188 ms apertura y 58 ms consulta en Chromium.
+- Dos exportaciones aportadas por el usuario se probaron exclusivamente en su navegador local, sin copiar datos al repositorio ni generar fixtures a partir de ellas. Las pruebas versionadas son artificiales. Sin despliegue.
+
 ## V0.2 · 30 de diciembre de 2026
 
 - Explorador de registros paginado (20 por página), selección de grupo y detalle del mensaje/registro original bajo petición. El registro crudo se acota a 32 KiB con indicador de truncamiento. Los datos se procesan íntegramente en Blood y no salen del navegador.

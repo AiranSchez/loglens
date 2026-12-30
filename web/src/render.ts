@@ -67,6 +67,53 @@ function action(label: string, run: () => void, boundary = false): HTMLButtonEle
   return button
 }
 
+function summary(report: Report, select: (selection: ExplorerSelection) => void): HTMLElement {
+  const section = element('section')
+  section.className = 'table-panel summary'
+  section.append(element('h3', 'Qué muestran estos logs'))
+  const count = (level: string) => report.levels.find(item => item.name === level)?.count ?? 0
+  const errors = count('ERROR') + count('FATAL')
+  const warnings = count('WARN')
+  const unknown = count('UNKNOWN')
+  const warningText = warnings === 1 ? '1 advertencia' : `${warnings} advertencias`
+  const headline = element('p', report.matched === 0 ? 'No hay registros que coincidan con los filtros.' :
+    unknown === report.matched ? 'No se han reconocido los niveles de estos registros. No se puede determinar si contienen errores.' :
+    errors > 0 ? `Se han detectado ${errors} registros de error o críticos y ${warningText}.` :
+      warnings > 0 ? `No se han detectado errores ni críticos; hay ${warningText}.` :
+        'No se han detectado errores, críticos ni advertencias en los registros interpretados.')
+  headline.className = errors ? 'summary-error' : warnings || unknown || report.rejected ? 'summary-warning' : 'summary-ok'
+  section.append(headline)
+  section.append(element('p', `Registros analizados: ${report.matched} de ${report.accepted} válidos. ${report.rejected} descartados.`))
+  if (report.firstUtc && report.lastUtc) section.append(element('p', `Periodo observado (UTC): ${report.firstUtc} – ${report.lastUtc}.`))
+  if (report.coverage) section.append(element('p', `Cobertura indicada por la exportación: ${report.coverage}. No representa necesariamente todos los logs del intervalo solicitado.`))
+  if (unknown || report.rejected) section.append(element('p', `Precaución: ${unknown} registros sin nivel reconocido y ${report.rejected} descartados. No se puede inferir ausencia de incidencias en ellos.`))
+  if (report.findings.length) {
+    section.append(element('h3', 'Hallazgos prioritarios'))
+    for (const finding of report.findings) {
+      const group = finding.group
+      const item = element('article')
+      item.className = 'finding'
+      item.append(element('strong', `${group.level} · ${group.service} · ${group.count} ocurrencia(s)`),
+        element('p', finding.sample),
+        element('small', group.firstUtc ? `Primera aparición: ${group.firstUtc} · última: ${group.lastUtc}` : 'Sin fecha reconocida'),
+        action('Investigar', () => select({ group: group.sampleLine })))
+      section.append(item)
+    }
+  }
+  if (report.groups.length) {
+    section.append(element('h3', 'Actividad más frecuente'))
+    const list = element('ul')
+    for (const top of report.groups.slice(0, 3)) {
+      const item = element('li', `${top.template} (${top.count} registros, ${top.level}, ${(100 * top.count / report.matched).toFixed(1)} %).`)
+      item.append(document.createTextNode(' '), action('Investigar', () => select({group: top.sampleLine})))
+      list.append(item)
+    }
+    section.append(list)
+  }
+  section.append(element('small', 'Las frecuencias cuentan registros, no operaciones únicas. El resumen es determinista y no demuestra la salud del sistema fuera del fichero ni la causa raíz.'))
+  return section
+}
+
 export function renderReport(root: HTMLElement, report: Report, select: (selection: ExplorerSelection) => void): void {
   const stats = element('dl')
   stats.className = 'stats'
@@ -82,7 +129,7 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
   split.className = 'split'
   split.append(counts('Niveles', 'Nivel', report.levels, report.matched),
     counts('Servicios', 'Servicio', report.services, report.matched))
-  root.replaceChildren(stats)
+  root.replaceChildren(summary(report, select), stats)
   if (!report.matched) root.append(empty('No hay coincidencias con estos filtros.'))
   root.append(split)
   root.append(report.groups.length ? table(`Grupos · ${report.groups.length} de ${report.groupCount}`,
