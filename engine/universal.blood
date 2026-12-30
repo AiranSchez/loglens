@@ -1,0 +1,257 @@
+namespace loglens
+
+// Time zones are explicit: never invent UTC for server-local timestamps.
+fn decimal(bytes: [u8]) -> bool {
+    if bytes.len() == 0 { return false }
+    for b in bytes { if !std.text.is_ascii_digit(b) { return false } }
+    true
+}
+
+fn slice_text(bytes: [u8]) -> str {
+    std.text.from_utf8_slice(bytes) ?? ""
+}
+
+fn nginx_access_time(bytes: [u8]) -> Option<i64> {
+    // Common/combined: 30/Dec/2026:08:57:13 +0000.
+    if bytes.len() != 26 || bytes[2] != '/' || bytes[6] != '/' || bytes[11] != ':' ||
+        bytes[20] != ' ' || !(bytes[21] == '+' || bytes[21] == '-') || !decimal(bytes[22..26]) { return .None }
+    let month = match std.text.ascii_lower_str(slice_text(bytes[3..6])) {
+        "jan" => "01", "feb" => "02", "mar" => "03", "apr" => "04",
+        "may" => "05", "jun" => "06", "jul" => "07", "aug" => "08",
+        "sep" => "09", "oct" => "10", "nov" => "11", "dec" => "12",
+        _ => "",
+    }
+    if month == "" { return .None }
+    let y = slice_text(bytes[7..11])
+    let d = slice_text(bytes[..2])
+    let clock = slice_text(bytes[12..20])
+    let zh = slice_text(bytes[21..24])
+    let zm = slice_text(bytes[24..26])
+    time_ns("${y}-${month}-${d}T${clock}${zh}:${zm}")
+}
+
+fn quoted_end(bytes: [u8], start: u64) -> u64 {
+    let i = start + 1
+    while i < bytes.len() {
+        if bytes[i] == '\\' { i = i + 2; continue }
+        if bytes[i] == '"' { return i }
+        i = i + 1
+    }
+    bytes.len()
+}
+
+fn nginx_access(bytes: [u8], line: u64) -> Option<Event> {
+    // Anchor the entire standard prefix, not an arbitrary occurrence of a status.
+    let host_end = token_end(bytes, 0)
+    let ident = skip_space(bytes, host_end)
+    let ident_end = token_end(bytes, ident)
+    if host_end == 0 || slice_text(bytes[ident..ident_end]) != "-" { return .None }
+    let user = skip_space(bytes, ident_end)
+    let user_end = token_end(bytes, user)
+    let date_start = skip_space(bytes, user_end)
+    if user_end == user || date_start >= bytes.len() || bytes[date_start] != '[' { return .None }
+    let date_end = std.bytes.find_byte(bytes, date_start + 1, bytes.len(), ']')
+    if date_end == bytes.len() { return .None }
+    let .Some(time) = nginx_access_time(bytes[date_start + 1..date_end]) else { return .None }
+    let request = skip_space(bytes, date_end + 1)
+    if request >= bytes.len() || bytes[request] != '"' { return .None }
+    let request_end = quoted_end(bytes, request)
+    if request_end >= bytes.len() { return .None }
+    let status_start = skip_space(bytes, request_end + 1)
+    let status_end = token_end(bytes, status_start)
+    if status_end - status_start != 3 || !decimal(bytes[status_start..status_end]) { return .None }
+    let status = bytes[status_start] - '0'
+    if status < 1 || status > 5 { return .None }
+    let size_start = skip_space(bytes, status_end)
+    let size_end = token_end(bytes, size_start)
+    if !decimal(bytes[size_start..size_end]) && slice_text(bytes[size_start..size_end]) != "-" { return .None }
+    let code = slice_text(bytes[status_start..status_end])
+    let request_text = slice_text(bytes[request + 1..request_end])
+    .Some(Event {
+        line, time: .Some(time), service: "nginx.access",
+        level: if status == 5 { "ERROR" } else if status == 4 { "WARN" } else { "INFO" },
+        message: "${request_text} [HTTP ${code}]",
+        httpDerived: true,
+    })
+}
+
+fn local_stamp(date: str, clock: str) -> bool {
+    let b = std.bytes.of_str(date)
+    if b.len() != 10 || !(b[4] == '-' || b[4] == '/') || b[7] != b[4] { return false }
+    let y = slice_text(b[..4])
+    let m = slice_text(b[5..7])
+    let d = slice_text(b[8..10])
+    let c = std.bytes.of_str(clock)
+    let comma = std.bytes.find_byte(c, 0, c.len(), ',')
+    let normalized = if comma < c.len() { "${slice_text(c[..comma])}.${slice_text(c[comma + 1..])}" } else { clock.clone() }
+    // Validate the wall time, without using an assumed offset as the event time.
+    time_ns("${y}-${m}-${d}T${normalized}Z") is .Some(_)
+}
+
+fn nginx_error(bytes: [u8], line: u64) -> Option<Event> {
+    if bytes.len() < 23 || bytes[4] != '/' || bytes[7] != '/' || !horizontal(bytes[10]) { return .None }
+    let time_start = skip_space(bytes, 10)
+    let time_end = token_end(bytes, time_start)
+    if !local_stamp(slice_text(bytes[..10]), slice_text(bytes[time_start..time_end])) { return .None }
+    let lstart = skip_space(bytes, time_end)
+    let lend = token_end(bytes, lstart)
+    let .Some(raw_level) = unbracket(slice_text(bytes[lstart..lend])) else { return .None }
+    let .Some(level) = known_level(raw_level) else { return .None }
+    let pid_start = skip_space(bytes, lend)
+    let pid_end = token_end(bytes, pid_start)
+    if pid_end <= pid_start || bytes[pid_end - 1] != ':' { return .None }
+    let pound = std.bytes.find_byte(bytes, pid_start, pid_end, '#')
+    if pound >= pid_end || !decimal(bytes[pid_start..pound]) || !decimal(bytes[pound + 1..pid_end - 1]) { return .None }
+    let message = skip_space(bytes, pid_end)
+    if message >= bytes.len() { return .None }
+    .Some(Event { line, time: .None, service: "nginx.error", level, message: slice_text(bytes[message..]) })
+}
+
+fn spring_event(bytes: [u8], line: u64, offset: u64) -> Option<Event> fails { DomainError } {
+    let first = token_end(bytes, 0)
+    let time = time_ns(slice_text(bytes[..first]))
+    let start = skip_space(bytes, first)
+    let level_start = start
+    if time is .None {
+        let end = token_end(bytes, start)
+        if !local_stamp(slice_text(bytes[..first]), slice_text(bytes[start..end])) { return .None }
+        level_start = skip_space(bytes, end)
+    }
+    let level_end = token_end(bytes, level_start)
+    let .Some(level) = known_level(slice_text(bytes[level_start..level_end])) else { return .None }
+    let pid_start = skip_space(bytes, level_end)
+    let pid_end = token_end(bytes, pid_start)
+    if !decimal(bytes[pid_start..pid_end]) { return .None }
+    let divider = skip_space(bytes, pid_end)
+    let divider_end = token_end(bytes, divider)
+    if slice_text(bytes[divider..divider_end]) != "---" { return .None }
+    let bracket = skip_space(bytes, divider_end)
+    if bracket >= bytes.len() || bytes[bracket] != '[' { return .None }
+    let close = std.bytes.find_byte(bytes, bracket + 1, bytes.len(), ']')
+    if close == bytes.len() { return .None }
+    let next = skip_space(bytes, close + 1)
+    let service = ""
+    let logger_start = next
+    if next < bytes.len() && bytes[next] == '[' {
+        service = trim_field(slice_text(bytes[bracket + 1..close]))
+        let second = std.bytes.find_byte(bytes, next + 1, bytes.len(), ']')
+        if second == bytes.len() { return .None }
+        logger_start = skip_space(bytes, second + 1)
+    }
+    let logger_end = token_end(bytes, logger_start)
+    if logger_end == logger_start { return .None }
+    let colon = skip_space(bytes, logger_end)
+    if colon >= bytes.len() || bytes[colon] != ':' { return .None }
+    let message = skip_space(bytes, colon + 1)
+    if message >= bytes.len() { return .None }
+    if service == "" { service = slice_text(bytes[logger_start..logger_end]) }
+    if std.bytes.of_str(service).len() > 128 { fail limit("serviceBytes", .Some(line), .Some(offset)) }
+    .Some(Event { line, time, level, service, message: slice_text(bytes[message..]) })
+}
+
+fn log4j_event(bytes: [u8], line: u64, offset: u64) -> Option<Event> fails { DomainError } {
+    let first = token_end(bytes, 0)
+    let time = time_ns(slice_text(bytes[..first]))
+    let bracket = skip_space(bytes, first)
+    if time is .None {
+        let end = token_end(bytes, bracket)
+        if !local_stamp(slice_text(bytes[..first]), slice_text(bytes[bracket..end])) { return .None }
+        bracket = skip_space(bytes, end)
+    }
+    if bracket >= bytes.len() || bytes[bracket] != '[' { return .None }
+    let close = std.bytes.find_byte(bytes, bracket + 1, bytes.len(), ']')
+    if close == bytes.len() { return .None }
+    let level_start = skip_space(bytes, close + 1)
+    let level_end = token_end(bytes, level_start)
+    let .Some(level) = known_level(slice_text(bytes[level_start..level_end])) else { return .None }
+    let logger = skip_space(bytes, level_end)
+    let logger_end = token_end(bytes, logger)
+    if logger == logger_end { return .None }
+    let dash = skip_space(bytes, logger_end)
+    let dash_end = token_end(bytes, dash)
+    if slice_text(bytes[dash..dash_end]) != "-" { return .None }
+    let message = skip_space(bytes, dash_end)
+    if message >= bytes.len() { return .None }
+    let service = slice_text(bytes[logger..logger_end])
+    if std.bytes.of_str(service).len() > 128 { fail limit("serviceBytes", .Some(line), .Some(offset)) }
+    .Some(Event { line, time, level, service, message: slice_text(bytes[message..]) })
+}
+
+@derive(Copy)
+struct ContainerFragments { stdout: bool = false, stderr: bool = false }
+
+fn universal_event(raw: [u8], line: u64, offset: u64, mut report: Report, mut fragments: ContainerFragments) -> Option<Event> fails { DomainError } {
+    if raw.len() > 65536 { fail limit("lineBytes", .Some(line), .Some(offset)) }
+    let first = skip_space(raw, 0)
+    let end = trim_end(raw)
+    if first >= end { return .None }
+    let bytes = raw[first..end]
+    if starts_text(bytes, "{") {
+        if parsed_json(bytes) is .Some(doc) {
+            if doc is .Object { .. } {
+                let (fields, wrong_time, wrong_level, wrong_service) = json_fields(doc)
+                if trim_field(fields.message) != "" {
+                    return finish_json(move fields, wrong_time, wrong_level, wrong_service, line, offset, mut report)?
+                }
+            }
+        }
+        return .None
+    }
+    if nginx_access(bytes, line) is .Some(event) { return .Some(event) }
+    if nginx_error(bytes, line) is .Some(event) { return .Some(event) }
+    if spring_event(bytes, line, offset)? is .Some(event) { return .Some(event) }
+    if log4j_event(bytes, line, offset)? is .Some(event) { return .Some(event) }
+    // CRI raw files: RFC3339 timestamp, stream, full/partial marker, payload.
+    let stamp_end = token_end(bytes, 0)
+    let timestamp = slice_text(bytes[..stamp_end])
+    let .Some(time) = time_ns(timestamp) else { return .None }
+    let stream_start = skip_space(bytes, stamp_end)
+    let stream_end = token_end(bytes, stream_start)
+    let stream = slice_text(bytes[stream_start..stream_end])
+    if stream == "stdout" || stream == "stderr" {
+        let flag_start = skip_space(bytes, stream_end)
+        let flag_end = token_end(bytes, flag_start)
+        let flag = slice_text(bytes[flag_start..flag_end])
+        if flag != "F" && flag != "P" { return .None }
+        let begin = skip_space(bytes, flag_end)
+        let continuing = if stream == "stdout" { fragments.stdout } else { fragments.stderr }
+        if stream == "stdout" { fragments.stdout = flag == "P" } else { fragments.stderr = flag == "P" }
+        if begin >= bytes.len() { return .None }
+        if flag == "P" || continuing {
+            return .Some(Event { line, time: .Some(time), level: "UNKNOWN", service: "(sin servicio)", message: slice_text(bytes[flag_start..]) })
+        }
+        let payload = bytes[begin..]
+        if starts_text(payload, "{") {
+            if parsed_json(payload) is .Some(doc) {
+                if doc is .Object { .. } {
+                    let (fields, _, _, _) = json_fields(doc)
+                    if trim_field(fields.message) != "" {
+                        fields.timestamp = timestamp.clone()
+                        return structured(enrich(move fields), line, offset, mut report)?
+                    }
+                }
+            }
+        }
+        let nested: Option<Event> = if nginx_access(payload, line) is .Some(event) { .Some(event) }
+            else if nginx_error(payload, line) is .Some(event) { .Some(event) }
+            else if spring_event(payload, line, offset)? is .Some(event) { .Some(event) }
+            else if log4j_event(payload, line, offset)? is .Some(event) { .Some(event) }
+            else { text_event(payload, line, offset)? }
+        let .Some(event) = nested else { return .None }
+        event.time = .Some(time)
+        return .Some(event)
+    }
+    // kubectl logs --timestamps (or a timestamped JSONL stream).
+    if stream_start < bytes.len() && bytes[stream_start] == '{' {
+        if parsed_json(bytes[stream_start..]) is .Some(doc) {
+            if doc is .Object { .. } {
+                let (fields, _, _, _) = json_fields(doc)
+                if trim_field(fields.message) != "" {
+                    fields.timestamp = timestamp.clone()
+                    return structured(enrich(move fields), line, offset, mut report)?
+                }
+            }
+        }
+    }
+    .None
+}

@@ -1,4 +1,4 @@
-# LogLens · 0.5.2
+# LogLens · 0.6.0
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -42,9 +42,25 @@ vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
 - **TXT / LOG**: una línea por evento. Puedes anteponer fecha RFC 3339,
   nivel y servicio entre corchetes; si no hay prefijo, se usa el texto.
 
-En CSV y JSONL, las claves reconocidas son `message/msg/line`,
+En CSV y JSONL, las claves reconocidas incluyen `message/msg/line`,
 `timestamp/time/ts`, `level/severity` y `service/app/source`.
-Reconoce los TXT exportados desde Grafana (cabecera de cobertura, epoch ms, fecha ISO y mensaje separado por tabuladores) y CSV con Date/Time/Line, etiquetas source y service_name simultáneas. La cabecera de exportación no cuenta como evento. También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
+La importación por extensión admite también logs rotados (p. ej. `access.log.1`)
+y `.out` / `.err`. En TXT/LOG, los objetos JSON completos con mensaje
+reconocido se interpretan por línea; las líneas desconocidas siguen disponibles.
+
+### Formatos validados
+
+| Ecosistema | Soporte |
+| --- | --- |
+| Grafana / .NET | CSV y TXT exportados por Grafana, logfmt y JSON incrustado, plantillas .NET |
+| Nginx | [Access common/combined](https://nginx.org/en/docs/http/ngx_http_log_module.html) con fecha y offset; [error log](https://nginx.org/en/docs/ngx_core_module.html) con nivel explícito |
+| Java | [Spring Boot console](https://docs.spring.io/spring-boot/reference/features/logging.html) y [Log4j PatternLayout](https://logging.apache.org/log4j/2.x/manual/installation.html) con fecha, thread, nivel, logger y mensaje; aliases JSON de uso común |
+| Node.js | [Pino](https://getpino.io/) con forma estándar `msg`, `time` entero en ms y `level` numérico (10–60); JSONL textual tipo Winston |
+| Kubernetes / Docker | [CRI](https://kubernetes.io/docs/concepts/cluster-administration/logging/) con timestamp, stream y bandera F/P; salida con timestamp de `kubectl logs` y JSON de contenedor |
+
+Para practicar, abre los ficheros ficticios de [examples/](examples/).
+
+**Semántica conservadora:** en access logs, los niveles se infieren del código HTTP (1xx–3xx INFO, 4xx WARN, 5xx ERROR) y se etiquetan como clasificación inferida en la interfaz e informe; no son niveles de aplicación. Las fechas locales sin offset quedan sin fecha en UTC. `stderr` no equivale a ERROR, y los fragmentos CRI se conservan individualmente como UNKNOWN, incluyendo el fragmento de cierre. No se reensamblan todavía stack traces ni líneas parciales. Los formatos personalizados pueden necesitar adaptación; no se promete compatibilidad con todos los formatos de cada ecosistema.
 
 La fecha y los demás metadatos son opcionales. Ejemplos artificiales:
 

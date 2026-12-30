@@ -28,7 +28,8 @@ export function summary(report: Report): HTMLElement {
   const warnings = count(report, 'WARN')
   const unknown = count(report, 'UNKNOWN')
   const warningText = warnings === 1 ? t("1 advertencia", "1 warning") : number(warnings) + t(" advertencias", " warnings")
-  const headline = element('p', report.matched === 0 ? t("No hay coincidencias con estos filtros.", "No matches for these filters.") :
+  const httpOnly = report.httpDerived > 0 && report.httpDerived === report.matched
+  const headline = element('p', httpOnly ? t("Respuestas HTTP: ", "HTTP responses: ") + number(errors) + " 5xx · " + number(warnings) + " 4xx." : report.matched === 0 ? t("No hay coincidencias con estos filtros.", "No matches for these filters.") :
     unknown === report.matched ? t("No se han reconocido los niveles de estos registros. No se puede determinar si contienen errores.", "The levels of these records were not recognized. Errors cannot be ruled out.") :
     errors > 0 ? (errors === 1 ? t("Se ha detectado 1 registro de error o crítico y ", "Detected 1 error or critical record and ") : t("Se han detectado ", "Detected ") + number(errors) + t(" registros de error o críticos y ", " error or critical records and ")) + warningText + '.' :
       warnings > 0 ? t("No se han detectado errores ni críticos; hay ", "No errors or critical records detected; ") + warningText + '.' :
@@ -39,8 +40,8 @@ export function summary(report: Report): HTMLElement {
   stats.className = 'stats diagnosis-stats'
   for (const [label, value, hint, severity] of [
     [t("Registros analizados", "Records analyzed"), report.matched, number(report.accepted + report.rejected) + t(" registros de entrada", " input records"), ''],
-    [t("Errores y críticos", "Errors and critical"), errors, count(report, 'FATAL') + ' FATAL', 'ERROR'],
-    [t("Advertencias", "Warnings"), warnings, 'WARN', 'WARN'],
+    [httpOnly ? "HTTP 5xx" : t("Errores y críticos", "Errors and critical"), errors, httpOnly ? t("Estado HTTP", "HTTP status") : count(report, 'FATAL') + ' FATAL', 'ERROR'],
+    [httpOnly ? "HTTP 4xx" : t("Advertencias", "Warnings"), warnings, httpOnly ? t("Estado HTTP", "HTTP status") : 'WARN', 'WARN'],
     [t("Repeticiones", "Repetitions"), report.matched - report.groupCount, number(report.groupCount) + t(" grupos distintos", " distinct groups"), ''],
   ] as const) {
     const box = element('div')
@@ -49,6 +50,7 @@ export function summary(report: Report): HTMLElement {
     stats.append(box)
   }
   section.append(stats)
+  if (report.httpDerived) section.append(muted(t("Clasificación HTTP inferida: ", "Inferred HTTP classification: ") + number(report.httpDerived) + t(" registros de acceso (1xx–3xx INFO, 4xx WARN, 5xx ERROR). No son niveles emitidos por la aplicación.", " access records (1xx–3xx INFO, 4xx WARN, 5xx ERROR). These are not application-emitted log levels.")))
   const period = element('div')
   period.className = 'observed-period'
   period.append(element('h4', t("Periodo observado (UTC)", "Observed period (UTC)")))

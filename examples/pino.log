@@ -1,0 +1,4 @@
+{"level":30,"time":1798621200000,"name":"api","msg":"Request accepted"}
+{"level":40,"time":1798621201000,"name":"api","msg":"Queue response delayed"}
+{"level":50,"time":1798621201234,"name":"api","msg":"Queue failed"}
+{"level":30,"time":1798621205000,"name":"api","msg":"Request completed after retry"}

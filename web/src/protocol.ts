@@ -31,7 +31,7 @@ export interface InvestigationWindow { fromUtc: string; toUtc: string; label: st
 export interface Diagnosis { code: string; line: number | null; byteOffset: number | null }
 export interface Report {
   version: 1; ok: true; format: Format
-  accepted: number; rejected: number; matched: number; undated: number
+  accepted: number; rejected: number; matched: number; undated: number; httpDerived: number
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; volumeMedian: number; volumePeakCount: number; volumePeaks: Bucket[]; durationReviewCount: number; durationReviews: DurationReview[]; diagnostics: Diagnosis[]; warningCount: number
   rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
@@ -88,7 +88,7 @@ export function parseResult(value: unknown, format: Format): Result {
   }
   const { accepted, rejected, matched, undated, groupCount, bucketMinutes, warningCount } = value
   if (value.ok !== true || value.format !== format || !uint(accepted, 80_000, 1) || !uint(rejected) ||
-      accepted + rejected > 80_000 || !uint(matched, accepted) || !uint(undated, matched) ||
+      accepted + rejected > 80_000 || !uint(matched, accepted) || !uint(undated, matched) || !uint(value.httpDerived, matched) ||
       !uint(groupCount, matched) || (matched > 0 && groupCount === 0) ||
       !uint(bucketMinutes, 20_000_000, 1) || (bucketMinutes & (bucketMinutes - 1)) !== 0 ||
       !uint(warningCount, accepted * 3)) throw bad()

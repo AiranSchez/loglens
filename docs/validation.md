@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.6.0 · 30 de diciembre de 2026
+
+- Adaptadores Blood para access/error de Nginx, Spring Boot, Log4j, Pino, Kubernetes CRI y Docker JSON; texto mixto con objetos JSON, salidas con timestamp, alias estructurados y ficheros rotados. Los registros desconocidos se conservan, los timestamps locales sin zona no se convierten por suposición y el nivel HTTP inferido se identifica explícitamente.
+- Fragmentos CRI conservados como UNKNOWN hasta su cierre, sin confundir stderr con un nivel de error. Los logs originales permanecen accesibles; las trazas multilínea no se reensamblan todavía.
+- 59/59 pruebas Blood en VM y nativo, check y lint correctos; 103 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 omitidas por diseño), incluida la prueba de 8 MiB/80.000 registros. Build WASM/TypeScript correcto.
+- Cinco archivos sintéticos en examples/ comprobados en la app local. Dos exportaciones reales de Grafana conservaron los recuentos previos: 5.000 registros, 1 WARN, 4.850 de rutina probable; y 1.000 registros, 11 WARN, 764 repeticiones. No se versionaron datos reales.
+
 ## V0.5.2 · 30 de diciembre de 2026
 
 - Estadísticas y originales ahora son vistas independientes del área de cronología y gráficas. Distribución por nivel/servicio con porcentajes y barras, grupos e incidencias con acceso directo a sus registros; lista paginada de registros con mensaje compacto, nivel, servicio, detalle original expandible y copia explícita.

@@ -1,0 +1,6 @@
+2026-12-30T09:00:00.000000001Z stdout F INFO [api] Ready
+2026-12-30T09:00:01.000000002Z stderr F Diagnostic text
+2026-12-30T09:00:02Z stderr P first fragment
+2026-12-30T09:00:03Z stderr F ERROR fragment, not an independent event
+2026-12-30T09:00:04Z stdout F {"msg":"Request failed","level":50,"time":1798621200000,"name":"api"}
+2026-12-30T09:00:06Z stdout F INFO [api] Recovered

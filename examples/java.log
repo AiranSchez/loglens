@@ -1,0 +1,5 @@
+2026-12-30T09:01:00.123Z  INFO 123 --- [order-api] [ main] com.example.Boot : Started
+2026-12-30T10:01:01.456+01:00 WARN 123 --- [ worker] com.example.Queue : Retrying
+2026-12-30 09:01:02,789 ERROR 123 --- [ main] com.example.Api : Request failed
+2026-12-30 09:02:00,123 [main] WARN com.example.Store - Write delayed
+2026-12-30T09:02:05Z [main] INFO com.example.Store - Recovered

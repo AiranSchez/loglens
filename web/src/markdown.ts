@@ -39,6 +39,7 @@ export function markdown(report: Report, query: Query): string {
     `- ${t("Avisos", "Notices")}: ${report.warningCount}`, `- ${t("Coincidencias", "Matches")}: ${report.matched}`,
     `- ${t("Sin fecha entre las coincidencias", "Undated matches")}: ${report.undated}`, '',
     ...(report.matched === 0 ? [t("No hay coincidencias con estos filtros.", "No matches for these filters."), ''] : []),
+    ...(report.httpDerived ? [t("Clasificación HTTP inferida: ", "Inferred HTTP classification: ") + report.httpDerived + t(" registros de acceso (1xx–3xx INFO, 4xx WARN, 5xx ERROR); no son niveles emitidos por la aplicación.", " access records (1xx–3xx INFO, 4xx WARN, 5xx ERROR); not application-emitted levels."), ''] : []),
     t("- Repeticiones adicionales: ", "- Additional repetitions: ") + (report.matched - report.groupCount), '',
     ...(report.routineCount ? [`- ${t("Rutina probable (agrupada, no descartada)", "Probable routine (grouped, not discarded)")}: ${report.routineCount} ${t("registros en", "records in")} ${report.routineGroupCount} ${t("patrones.", "patterns.")}`,
       `- ${t("Otros registros", "Other records")}: ${report.matched - report.routineCount}.`, ''] : []),

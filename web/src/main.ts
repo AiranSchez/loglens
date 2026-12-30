@@ -358,12 +358,13 @@ function send(current: Session, query: Query, bytes?: ArrayBuffer): void {
 }
 
 function detect(name: string): Format | undefined {
-  const dot = name.lastIndexOf('.')
+  const unrotated = name.replace(/\.\d+$/, '')
+  const dot = unrotated.lastIndexOf('.')
   if (dot < 1) return undefined
-  const extension = name.slice(dot + 1).toLowerCase()
+  const extension = unrotated.slice(dot + 1).toLowerCase()
   if (extension === 'csv') return 'csv'
   if (extension === 'jsonl' || extension === 'ndjson') return 'jsonl'
-  if (extension === 'txt' || extension === 'log') return 'text'
+  if (extension === 'txt' || extension === 'log' || extension === 'out' || extension === 'err') return 'text'
   return undefined
 }
 

@@ -22,10 +22,10 @@ fn known_level(s: str) -> Option<str> {
     match std.text.ascii_upper_str(s) {
         "TRACE" | "TRCE" => .Some("TRACE"),
         "DEBUG" | "DBUG" => .Some("DEBUG"),
-        "INFO" | "INFORMATION" => .Some("INFO"),
+        "INFO" | "INFORMATION" | "NOTICE" => .Some("INFO"),
         "WARN" | "WARNING" => .Some("WARN"),
         "ERROR" | "ERR" | "FAIL" => .Some("ERROR"),
-        "FATAL" | "CRITICAL" | "CRIT" => .Some("FATAL"),
+        "FATAL" | "CRITICAL" | "CRIT" | "ALERT" | "EMERG" => .Some("FATAL"),
         "UNKNOWN" => .Some("UNKNOWN"),
         _ => .None,
     }
@@ -45,6 +45,7 @@ struct Fields {
     level: str = ""
     service: str = ""
     pattern: str = ""
+    containerPayload: bool = false
     signals: Signals = Signals {}
 }
 

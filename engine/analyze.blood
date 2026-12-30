@@ -100,6 +100,7 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
         if event.time is .Some(ns) { analysis.dated.push(TimedLevel { time: ns, order }) }
         analysis.report.matched = analysis.report.matched + 1
         if event.time is .None { analysis.report.undated = analysis.report.undated + 1 }
+        if event.httpDerived { analysis.report.httpDerived = analysis.report.httpDerived + 1 }
         for level in mut analysis.report.levels {
             if level.name == event.level {
                 level.count = level.count + 1
@@ -162,14 +163,16 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
 fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () fails { DomainError } {
     let line: u64 = 1
     let cursor: u64 = 0
+    let fragments = ContainerFragments {}
     while cursor < bytes.len() {
         let start = cursor
         let end = std.bytes.next_line(bytes, mut cursor)
         let offset = start + bom
         let raw = bytes[start..end]
         if !jsonl && grafana_metadata(raw, line, mut analysis.report) { line = line + 1; continue }
-        let event = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
+        let event: Option<Event> = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
             else if grafana_fields(raw) is .Some(fields) { structured(enrich(move fields), line, offset, mut analysis.report)? }
+            else if universal_event(raw, line, offset, mut analysis.report, mut fragments)? is .Some(event) { .Some(event) }
             else { text_event(raw, line, offset)? }
         if event is .Some(e) { count_event(mut analysis, e, offset, raw)? }
         line = line + 1

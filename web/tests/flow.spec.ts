@@ -480,3 +480,62 @@ test('V0.5.2: vistas independientes, distribución, drill-down y original copiab
   await page.getByRole('button',{name:'Originales',exact:true}).click()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
+
+test('V0.6: Nginx access, códigos HTTP inferidos y fechas con zona', async ({page}) => {
+  await ready(page)
+  const first = '192.0.2.10 - - [30/Dec/2026:10:00:00 +0100] "GET /ready HTTP/1.1" 200 12 "-" "Example Agent"'
+  const bad = '192.0.2.11 - - [30/Dec/2026:10:00:01 +0100] "GET /missing HTTP/1.1" 404 0'
+  const error = '192.0.2.12 - - [30/Dec/2026:10:00:02 +0100] "POST /jobs HTTP/1.1" 503 41'
+  await choose(page,{name:'access.log.1',contents:[first,bad,error].join('\n')})
+  await expect(page.locator('#status')).toContainText('3 coincidencias')
+  await expect(page.locator('.summary')).toContainText('Respuestas HTTP: 1 5xx · 1 4xx')
+  await expect(page.locator('.summary')).toContainText('No son niveles emitidos por la aplicación')
+  await expect(page.locator('.summary')).toContainText('2026-12-30 09:00:00 UTC → 2026-12-30 09:00:02 UTC')
+  await page.getByRole('button',{name:'Originales',exact:true}).click()
+  const row = page.locator('.original-row').filter({hasText:'HTTP 503'})
+  await expect(row).toContainText('ERROR')
+  await row.getByRole('button',{name:'Detalle'}).click()
+  await expect(page.locator('.original-detail pre').last()).toHaveText(error)
+  expect(await download(page)).toContain('Clasificación HTTP inferida: 3')
+})
+
+test('V0.6: Java, Nginx error, fecha local sin zona y trazas físicas', async ({page}) => {
+  await ready(page)
+  await choose(page,{name:'mixed.out',contents:[
+    '2026-12-30T09:01:00.123Z INFO 123 --- [order-api] [ main] com.example.Boot : Started',
+    '2026-12-30 09:01:02,789 ERROR 123 --- [main] com.example.Api : Request failed',
+    '2026-12-30 09:02:00,123 [main] WARN com.example.Store - Write delayed',
+    '2026/12/30 09:03:05 [error] 123#4: upstream unavailable',
+    '    at com.example.Store.method(Store.java:12)',
+  ].join('\n')})
+  await expect(page.locator('#status')).toContainText('5 coincidencias')
+  await expect(page.locator('.diagnosis-stats dd')).toHaveText(['5','2','1','0'])
+  await expect(page.locator('.summary')).toContainText('4 registros sin fecha')
+  await page.getByRole('button',{name:'Originales',exact:true}).click()
+  await expect(page.locator('.original-row').filter({hasText:'Started'})).toContainText('order-api')
+  await expect(page.locator('.original-row').filter({hasText:'Write delayed'})).toContainText('com.example.Store')
+  await expect(page.locator('.original-row').filter({hasText:'Store.java:12'})).toContainText('UNKNOWN')
+})
+
+test('V0.6: Pino en .log, CRI completo y fragmentos, Docker JSON', async ({page}) => {
+  await ready(page)
+  const rows = [
+    '{"level":30,"time":1798621200000,"name":"api","msg":"Request accepted"}',
+    '{"level":50,"time":1798621201234,"name":"api","msg":"Queue failed"}',
+    '2026-12-30T09:00:02.000000001Z stderr F Diagnostics only',
+    '2026-12-30T09:00:03Z stderr P first half',
+    '2026-12-30T09:00:04Z stderr F ERROR fragment',
+    '2026-12-30T09:00:05Z stdout F WARN [worker] Queue delayed',
+    '{"log":"INFO [docker-app] Ready","stream":"stderr","time":"2026-12-30T09:00:06Z"}',
+  ]
+  await choose(page,{name:'container.log',contents:rows.join('\n')})
+  await expect(page.locator('#status')).toContainText('7 coincidencias')
+  await expect(page.locator('.diagnosis-stats dd')).toHaveText(['7','1','1','0'])
+  await expect(page.locator('.summary')).toContainText('2026-12-30 09:00:00 UTC → 2026-12-30 09:00:06 UTC')
+  await page.getByRole('button',{name:'Originales',exact:true}).click()
+  await expect(page.locator('.original-row').filter({hasText:'Queue failed'})).toContainText('ERROR')
+  await expect(page.locator('.original-row').filter({hasText:'Diagnostics only'})).toContainText('UNKNOWN')
+  await expect(page.locator('.original-row').filter({hasText:'ERROR fragment'})).toContainText('UNKNOWN')
+  await expect(page.locator('.original-row').filter({hasText:'Queue delayed'})).toContainText('worker')
+  await expect(page.locator('.original-row').filter({hasText:'Ready'})).toContainText('docker-app')
+})

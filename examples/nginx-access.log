@@ -1,0 +1,4 @@
+192.0.2.10 - - [30/Dec/2026:10:00:00 +0100] "GET /ready HTTP/1.1" 200 12 "-" "Example Agent"
+192.0.2.11 - - [30/Dec/2026:10:00:01 +0100] "GET /missing HTTP/1.1" 404 0 "-" "Example Agent"
+192.0.2.12 - - [30/Dec/2026:10:00:02 +0100] "POST /jobs HTTP/1.1" 503 41 "-" "Example Agent"
+192.0.2.12 - - [30/Dec/2026:10:00:05 +0100] "POST /jobs HTTP/1.1" 200 41 "-" "Example Agent"

@@ -11,6 +11,63 @@ fn json_field(object: std.json.Value, aliases: [str]) -> (str, bool) {
     ("", false)
 }
 
+fn pino_level(number: i64) -> str {
+    match number {
+        10 => "TRACE", 20 => "DEBUG", 30 => "INFO", 40 => "WARN",
+        50 => "ERROR", 60 => "FATAL", _ => "UNKNOWN",
+    }
+}
+
+fn json_fields(doc: std.json.Value) -> (Fields, bool, bool, bool) {
+    let (message, _) = json_field(doc, ["message", "msg", "line", "Message", "Msg", "Line", "@m"])
+    let (timestamp, wrong_time) = json_field(doc, ["timestamp", "time", "ts", "Timestamp", "Time", "Ts", "@t", "@timestamp"])
+    let (level, wrong_level) = json_field(doc, ["level", "severity", "LogLevel", "Level", "Severity", "@l", "severity_text", "severityText", "log.level"])
+    let (service, wrong_service) = json_field(doc, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category", "logger", "logger_name", "service.name"])
+    // Pino's default shape is msg + integer level + epoch milliseconds in time.
+    // Do not interpret numeric severity or epoch units in unrelated schemas.
+    if doc.get_view("msg") is .Some(msg) && msg.as_str() is .Some(_) &&
+        doc.get_view("time") is .Some(clock) && clock.as_i64() is .Some(ms) &&
+        doc.get_view("level") is .Some(severity) && severity.as_i64() is .Some(n) {
+        if doc.get_view("timestamp") is .None && wrong_time {
+            let ns: Option<i64> = try { .Some(std.i64.checked_mul(ms, 1000000)?) } catch { std.Overflow { .. } => .None }
+            if ns is .Some(value) { timestamp = utc(value); wrong_time = false }
+        }
+        level = pino_level(n)
+        wrong_level = false
+        if service == "" && !wrong_service {
+            let (name, wrong_name) = json_field(doc, ["name"])
+            service = name; wrong_service = wrong_name
+        }
+    }
+    // Docker json-file wrapper: never infer ERROR from the stderr stream.
+    let container_payload = false
+    if message == "" && doc.get_view("log") is .Some(log) && log.as_str() is .Some(payload) {
+        let (stream, _) = json_field(doc, ["stream"])
+        if timestamp != "" && (stream == "stdout" || stream == "stderr") { message = payload; container_payload = true }
+    }
+    let pattern = declared_pattern(doc, message)
+    (Fields { message, timestamp, level, service, pattern, containerPayload: container_payload, signals: signals(doc) }, wrong_time, wrong_level, wrong_service)
+}
+
+priv fn finish_json(move fields: Fields, wrong_time: bool, wrong_level: bool, wrong_service: bool, line: u64, offset: u64, mut report: Report) -> Option<Event> fails { DomainError } {
+    if fields.containerPayload {
+        if text_event(std.bytes.of_str(fields.message), line, offset)? is .Some(inner) {
+            if inner.level != "UNKNOWN" {
+                fields.message = inner.message.clone()
+                fields.level = inner.level.clone()
+                if fields.service == "" && inner.service != "(sin servicio)" { fields.service = inner.service.clone() }
+            }
+        }
+    }
+    let parsed = structured(enrich(move fields), line, offset, mut report)?
+    if parsed is .Some(_) {
+        for wrong in [wrong_time, wrong_level, wrong_service] {
+            if wrong { warn_record(mut report, "BAD_FIELD_TYPE", line, offset) }
+        }
+    }
+    parsed
+}
+
 fn json_event(bytes: [u8], line: u64, offset: u64, mut report: Report) -> Option<Event> fails { DomainError } {
     if bytes.len() > 65536 { fail limit("lineBytes", .Some(line), .Some(offset)) }
     if skip_space(bytes, 0) == bytes.len() { return .None }
@@ -24,17 +81,6 @@ fn json_event(bytes: [u8], line: u64, offset: u64, mut report: Report) -> Option
         reject_record(mut report, "BAD_JSON_OBJECT", line, offset)?
         return .None
     }
-    let (message, _) = json_field(doc, ["message", "msg", "line", "Message", "Msg", "Line", "@m"])
-    let (timestamp, wrong_time) = json_field(doc, ["timestamp", "time", "ts", "Timestamp", "Time", "Ts", "@t"])
-    let (level, wrong_level) = json_field(doc, ["level", "severity", "LogLevel", "Level", "Severity", "@l"])
-    let (service, wrong_service) = json_field(doc, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category"])
-    let pattern = declared_pattern(doc, message)
-    let fields = Fields { message, timestamp, level, service, pattern, signals: signals(doc) }
-    let parsed = structured(enrich(move fields), line, offset, mut report)?
-    if parsed is .Some(_) {
-        for wrong in [wrong_time, wrong_level, wrong_service] {
-            if wrong { warn_record(mut report, "BAD_FIELD_TYPE", line, offset) }
-        }
-    }
-    parsed
+    let (fields, wrong_time, wrong_level, wrong_service) = json_fields(doc)
+    finish_json(move fields, wrong_time, wrong_level, wrong_service, line, offset, mut report)?
 }

@@ -103,6 +103,7 @@ struct Report {
     rejected: u64 = 0
     matched: u64 = 0
     undated: u64 = 0
+    httpDerived: u64 = 0
     levels: Vec<Count>
     services: Vec<Count> = Vec.new()
     groups: Vec<Group> = Vec.new()
@@ -150,6 +151,7 @@ struct Event {
     service: str
     message: str
     pattern: str = ""
+    httpDerived: bool = false
     signals: Signals = Signals {}
 }
 

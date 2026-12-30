@@ -68,12 +68,8 @@ fn enrich(move fields: Fields) -> Fields {
     let doc: Option<std.json.Value> = if starts_text(data, "{") { parsed_json(data) } else { .None }
     let inner = if doc is .Some(obj) {
         if !(obj is .Object { .. }) { return fields }
-        let (message, _) = json_field(obj, ["message", "msg", "line", "Message", "Msg", "Line", "@m"])
-        let (timestamp, _) = json_field(obj, ["timestamp", "time", "ts", "Timestamp", "Time", "Ts", "@t"])
-        let (level, _) = json_field(obj, ["level", "severity", "LogLevel", "Level", "Severity", "@l"])
-        let (service, _) = json_field(obj, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category"])
-        let pattern = declared_pattern(obj, message)
-        Fields { message, timestamp, level, service, pattern, signals: signals(obj) }
+        let (inner, _, _, _) = json_fields(obj)
+        inner
     } else if wrapped {
         console_fields(payload)
     } else {

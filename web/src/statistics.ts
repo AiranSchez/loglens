@@ -89,6 +89,7 @@ export function statistics(report: Report, select: Select): HTMLElement {
   section.id = 'analytics'
   section.className = 'table-panel statistics-view'
   section.append(element('h3', t('Estadísticas', 'Statistics')),muted(t('Distribución de los registros de la selección actual. Los recuentos no equivalen a operaciones únicas.', 'Breakdown of records in the current selection. Counts do not represent unique operations.')))
+  if (report.httpDerived) section.append(muted(t('Incluye niveles inferidos para respuestas HTTP: 1xx–3xx INFO, 4xx WARN y 5xx ERROR.', 'Includes inferred levels for HTTP responses: 1xx–3xx INFO, 4xx WARN and 5xx ERROR.')))
   const distributions = element('div')
   distributions.className = 'stat-distributions'
   distributions.append(ranked(t('Niveles','Levels'),report.levels,report.matched,true), ranked(t('Servicios','Services'),report.services,report.matched))
