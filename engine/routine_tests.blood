@@ -70,3 +70,11 @@ test "Pares HTTP periódicos: solo se pliegan si el inicio y fin son inequívoco
     assert missing.routineCount == 0
     assert missing.routineReviewCount >= 1
 }
+
+test "Explorador por identificador correlacionado incluye mensajes de diferentes plantillas" {
+    let input = "{\"Message\":\"Work start\",\"State\":{\"RequestId\":\"sample\"}}\n{\"Message\":\"Work done\",\"State\":{\"RequestId\":\"sample\"}}\n{\"Message\":\"Work done\",\"State\":{\"RequestId\":\"other\"}}"
+    let report = analyze(input, "{\"version\":1,\"format\":\"jsonl\",\"level\":\"\",\"service\":\"\",\"contains\":\"\",\"fromUtc\":\"\",\"toUtc\":\"\",\"groupLine\":1,\"groupByCorrelation\":true}")?
+    assert report.groupByCorrelation
+    assert report.rowCount == 2
+    assert (report.rows.get(1)?).message == "Work done"
+}

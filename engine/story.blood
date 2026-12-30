@@ -8,6 +8,7 @@ struct StoryRange {
     last: Option<i64>
     line: u64
     notable: bool
+    peakOrder: u8
 }
 
 fn chronological(a: GroupItem, b: GroupItem) -> std.Ordering {
@@ -45,12 +46,15 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mut report: Report) {
         }
         let last = rows[start].time
         let notable = false
+        let peak: u8 = 0
         for row in rows[start..end] {
             if row.time is .Some(ns) { last = .Some(ns) }
             let order = level_order(row.level)
+            let severity: u8 = if order == 6 { 3 } else if order >= 3 { order + 1 } else { order }
+            peak = std.num.max(peak, severity)
             if row.signals.eventName != "" || (order >= 3 && order <= 5) { notable = true }
         }
-        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable })
+        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable, peakOrder: peak })
         if notable { report.storyNotableCount = report.storyNotableCount + 1 }
         start = end
     }
@@ -66,7 +70,7 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mut report: Report) {
             steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone() })
         }
         report.story.push(StoryEntry {
-            correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, count: range.end - range.start,
+            correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, peakLevel: ["TRACE", "DEBUG", "INFO", "UNKNOWN", "WARN", "ERROR", "FATAL"][range.peakOrder.to_u64()].clone(), count: range.end - range.start,
             firstUtc: match range.first { .Some(ns) => .Some(utc(ns)), .None => .None },
             lastUtc: match range.last { .Some(ns) => .Some(utc(ns)), .None => .None },
             steps,

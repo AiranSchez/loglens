@@ -10,6 +10,7 @@ struct Query {
     fromUtc: str
     toUtc: str
     groupLine: u64 = 0
+    groupByCorrelation: bool = false
     page: u64 = 0
     detailLine: u64 = 0
     storyPage: u64 = 0
@@ -73,6 +74,7 @@ struct StoryStep { row: LogRow, eventName: str, outcome: str }
 struct StoryEntry {
     correlation: str
     notable: bool
+    peakLevel: str
     count: u64
     firstUtc: Option<str>
     lastUtc: Option<str>
@@ -106,6 +108,7 @@ struct Report {
     rowCount: u64 = 0
     page: u64 = 0
     groupLine: u64 = 0
+    groupByCorrelation: bool = false
     detail: Option<LogRow> = .None
     detailRaw: Option<str> = .None
     detailRawTruncated: bool = false

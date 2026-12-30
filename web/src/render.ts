@@ -57,7 +57,7 @@ function empty(title: string): HTMLElement {
   return paragraph
 }
 
-type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number }
+type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number }
 
 function action(label: string, run: () => void, boundary = false): HTMLButtonElement {
   const button = element('button', label)
@@ -69,7 +69,10 @@ function action(label: string, run: () => void, boundary = false): HTMLButtonEle
   return button
 }
 
-export function renderReport(root: HTMLElement, report: Report, select: (selection: ExplorerSelection) => void): void {
+export function renderReport(root: HTMLElement, report: Report, storyDetail: boolean, select: (selection: ExplorerSelection) => void): void {
+  const expanded = new Set(Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-story-line][open]"), d => d.dataset.storyLine ?? ""))
+  const otherOpen = root.querySelector<HTMLDetailsElement>("#other-events")?.open ?? false
+  const analyticsOpen = root.querySelector<HTMLDetailsElement>("#analytics")?.open ?? false
   const wasExploring = root.querySelector<HTMLDetailsElement>('#explorer-panel')?.open ?? false
   const investigate = (line: number) => action('Investigar', () => select({ group: line }))
   const split = element('div')
@@ -81,10 +84,14 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
   const overview = element('div')
   overview.className = 'overview-grid'
   overview.append(findings(report, investigate), chronology(report, exact))
-  root.replaceChildren(summary(report), narrative(report,
-    line => action("Ver registro", () => select({group: 0, detail: line})),
-    line => action("Ver patrón", () => select({group: line})),
-    (label, page, boundary) => action(label, () => select({storyPage: page}), boundary)), overview, split)
+  root.replaceChildren(summary(report), narrative(report, {
+    open: line => { const button = action("Ver original", () => select({storyDetail: line})); button.dataset.storyOriginal = String(line); return button },
+    close: () => action("Cerrar original", () => select({storyDetail: 0})),
+    group: line => action("Ver patrón", () => select({group: line})),
+    correlated: line => action("Ver todos los registros correlacionados", () => select({correlation: line})),
+    page: (label, page, boundary) => action(label, () => select({storyPage: page}), boundary),
+    expanded, otherOpen, detail: storyDetail ? report.detail : null, detailRaw: storyDetail ? report.detailRaw : null, detailRawTruncated: report.detailRawTruncated,
+  }))
   const repeated = element('section')
   repeated.className = 'table-panel'
   repeated.append(element('h3', 'Mensajes más repetidos'))
@@ -98,6 +105,11 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
     repeated.append(row)
   }
   split.append(repeated)
+  const analytics = element("div")
+  analytics.append(overview, split)
+  const analyticsPanel = disclosure("Estadísticas: gráficas, incidencias por tipo y niveles", analytics, analyticsOpen)
+  analyticsPanel.id = "analytics"
+  root.append(analyticsPanel)
   root.append(disclosure('Servicios', counts('Servicios', 'Servicio', report.services, report.matched)))
   root.append(disclosure('Todos los grupos · ' + Math.min(20, report.groupCount) + ' de ' + report.groupCount, report.groups.length ? table('Grupos · ' + report.groups.length + ' de ' + report.groupCount,
     ['Nivel', 'Servicio', 'Plantilla', 'Coincidencias', 'Línea', 'Primera UTC', 'Última UTC', 'Acción'],
@@ -112,7 +124,7 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
   const start = report.page * 20
   controls.append(element('span', report.rowCount ? `Registros ${start + 1}–${Math.min(start + 20, report.rowCount)} de ${report.rowCount}` : 'No hay registros.'))
   if (report.groupLine) {
-    controls.append(element('span', `Grupo de la línea ${report.groupLine}`),
+    controls.append(element('span', report.groupByCorrelation ? `Identificador correlacionado de la línea ${report.groupLine}` : `Grupo de la línea ${report.groupLine}`),
       action('Todos los grupos', () => select({ group: 0 })))
   }
   controls.append(action('Anterior', () => select({ page: report.page - 1 }), report.page === 0),
@@ -121,7 +133,7 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
   if (report.rows.length) explorer.append(table('Registros', ['Línea', 'Fecha UTC', 'Nivel', 'Servicio', 'Mensaje original', 'Acción'],
     report.rows.map(row => [row.line, row.timeUtc ?? '—', row.level, row.service,
       row.message + (row.truncated ? ' …' : ''), action('Detalle', () => select({ detail: row.line }))])))
-  if (report.detail) {
+  if (report.detail && !storyDetail) {
     const panel = element('div')
     panel.className = 'log-detail'
     panel.append(element('h3', `Detalle · línea ${report.detail.line}`),
@@ -131,7 +143,7 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
       action('Cerrar detalle', () => select({ detail: 0 })))
     explorer.append(panel)
   }
-  const explorerPanel = disclosure('Explorador de logs · ' + report.rowCount + ' registros', explorer, Boolean(wasExploring || report.groupLine || report.page || report.detail))
+  const explorerPanel = disclosure('Explorador de logs · ' + report.rowCount + ' registros', explorer, Boolean(wasExploring || report.groupLine || report.page || (!storyDetail && report.detail)))
   explorerPanel.id = 'explorer-panel'
   root.append(explorerPanel)
   if (report.diagnostics.length) {

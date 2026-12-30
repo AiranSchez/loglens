@@ -8,7 +8,7 @@ export interface Filters {
   fromUtc: string
   toUtc: string
 }
-export interface Query extends Filters { version: 1; format: Format; groupLine: number; page: number; detailLine: number; storyPage: number }
+export interface Query extends Filters { version: 1; format: Format; groupLine: number; groupByCorrelation: boolean; page: number; detailLine: number; storyPage: number }
 export interface Count { name: string; count: number }
 export interface Group {
   level: string; service: string; template: string; truncated: boolean
@@ -18,7 +18,7 @@ export interface LogRow {
   line: number; timeUtc: string | null; level: string; service: string; message: string; truncated: boolean
 }
 export interface StoryStep { row: LogRow; eventName: string; outcome: string }
-export interface StoryEntry { correlation: string; notable: boolean; count: number; firstUtc: string | null; lastUtc: string | null; steps: StoryStep[] }
+export interface StoryEntry { correlation: string; notable: boolean; peakLevel: string; count: number; firstUtc: string | null; lastUtc: string | null; steps: StoryStep[] }
 export interface RoutineReview { group: Group; reason: string }
 export interface RoutineGroup { group: Group; maxGapSeconds: number; maxLatencyMs: number }
 export interface Finding { group: Group; sample: string }
@@ -31,7 +31,7 @@ export interface Report {
   accepted: number; rejected: number; matched: number; undated: number
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
-  rows: LogRow[]; rowCount: number; page: number; groupLine: number; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
+  rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
   coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]; findingCount: number
   routineCount: number; routineGroupCount: number; routines: RoutineGroup[]; routineReviewCount: number; routineReviews: RoutineReview[]
   storyCount: number; storyNotableCount: number; storyPage: number; story: StoryEntry[]
@@ -122,7 +122,7 @@ export function parseResult(value: unknown, format: Format): Result {
   const row = (item: unknown, max: number): item is LogRow => record(item) &&
     uint(item.line, maxFile + 1, 1) && (item.timeUtc === null || utc(item.timeUtc)) &&
     level(item.level) && text(item.service, 128) && text(item.message, max) && typeof item.truncated === 'boolean'
-  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) ||
+  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) || typeof value.groupByCorrelation !== "boolean" ||
       !Array.isArray(value.rows) || value.rows.length !== Math.max(0, Math.min(20, value.rowCount - value.page * 20)) ||
       !value.rows.every(item => row(item, 2048)) || (value.detail !== null && !row(value.detail, 65536)) ||
       typeof value.detailRawTruncated !== 'boolean' ||
@@ -142,7 +142,7 @@ export function parseResult(value: unknown, format: Format): Result {
       !value.routineReviews.every(r => record(r) && findingGroup(r.group) && ["missing_time","failure_signal","unpaired","slow_pair","varying_state","irregular_gap"].includes(String(r.reason))) ||
       !uint(value.storyCount, matched - value.routineCount) || !uint(value.storyNotableCount, value.storyCount) || !uint(value.storyPage, 10000) ||
       !Array.isArray(value.story) || value.story.length !== Math.max(0, Math.min(20, value.storyCount - value.storyPage * 20)) ||
-      !value.story.every(entry => record(entry) && text(entry.correlation, 160) && typeof entry.notable === "boolean" && uint(entry.count, matched, 1) &&
+      !value.story.every(entry => record(entry) && text(entry.correlation, 160) && typeof entry.notable === "boolean" && level(entry.peakLevel) && uint(entry.count, matched, 1) &&
         (entry.firstUtc === null || utc(entry.firstUtc)) && (entry.lastUtc === null || utc(entry.lastUtc)) &&
         Array.isArray(entry.steps) && entry.steps.length === Math.min(20, entry.count) &&
         entry.steps.every(step => record(step) && row(step.row, 512) && text(step.eventName, 128) && text(step.outcome, 128)))) throw bad()

@@ -1,59 +1,144 @@
 import {element, disclosure} from './dashboard'
-import type {Report, StoryEntry, StoryStep} from './protocol'
+import type {LogRow, Report, StoryEntry, StoryStep} from './protocol'
 
 const fmt = (n: number) => new Intl.NumberFormat('es-ES').format(n)
 const date = (utc: string | null) => utc?.replace('T',' ').replace('Z',' UTC') ?? 'Sin fecha'
+const clock = (utc: string | null) => utc?.slice(11,19) ?? 'Sin hora'
+const day = (utc: string | null) => utc?.slice(0,10) ?? 'Sin fecha'
 const headline = (step: StoryStep) => step.eventName ? (step.row.message.split(/\s+EventName\s*[=:]/i)[0].trim() || step.eventName) : step.row.message
 const reviewReason: Record<string,string> = { missing_time:'No hay fechas suficientes', failure_signal:'Señal de fallo en el mensaje', unpaired:'Inicio o fin sin pareja inequívoca', slow_pair:'Tiempo inicio/fin fuera del margen', varying_state:'Contenido cambiante o no verificable', irregular_gap:'Intervalos irregulares' }
 
-function stepLine(step: StoryStep, open: (line: number) => HTMLButtonElement): HTMLElement {
+interface StoryActions {
+  open: (line: number) => HTMLButtonElement
+  close: () => HTMLButtonElement
+  group: (line: number) => HTMLButtonElement
+  correlated: (line: number) => HTMLButtonElement
+  page: (label: string, page: number, boundary: boolean) => HTMLButtonElement
+  expanded: Set<string>
+  otherOpen: boolean
+  detail: LogRow | null
+  detailRaw: string | null
+  detailRawTruncated: boolean
+}
+
+function duration(entry: StoryEntry): string {
+  if (!entry.firstUtc || !entry.lastUtc || entry.firstUtc === entry.lastUtc) return ''
+  const ms = Date.parse(entry.lastUtc) - Date.parse(entry.firstUtc)
+  if (ms <= 0) return '< 1 ms'
+  if (ms < 1000) return fmt(ms) + ' ms'
+  if (ms < 60000) return (ms/1000).toLocaleString('es-ES',{maximumFractionDigits:2}) + ' s'
+  if (ms < 3600000) return Math.round(ms/60000) + ' min'
+  return (ms/3600000).toLocaleString('es-ES',{maximumFractionDigits:1}) + ' h'
+}
+
+function rawDetail(actions: StoryActions): HTMLElement {
+  const panel = element('div')
+  panel.className = 'log-detail timeline-raw'
+  panel.tabIndex = -1
+  const header = element('div')
+  header.className = 'timeline-raw-head'
+  header.append(element('strong','Detalle · línea ' + actions.detail!.line),actions.close())
+  panel.append(header,element('pre',actions.detail!.message + (actions.detail!.truncated ? ' … (recortado)' : '')))
+  const raw = element('div')
+  raw.append(element('pre',actions.detailRaw ?? '—'))
+  if (actions.detailRawTruncated) raw.append(element('small','Registro original recortado por el límite de 32 KiB.'))
+  panel.append(disclosure('Registro original',raw))
+  return panel
+}
+
+function stepLine(step: StoryStep, actions: StoryActions): HTMLElement {
   const item = element('li')
-  const heading = element('div')
-  heading.className = 'story-step-title'
-  const label = element('strong', step.eventName || step.row.message)
-  label.dataset.level = step.row.level
-  heading.append(element('time',date(step.row.timeUtc)), label)
-  if (step.outcome) heading.append(element('span',step.outcome))
-  item.append(heading)
-  if (step.eventName) item.append(element('p', step.row.message))
-  if (step.row.truncated) item.append(element('small','Mensaje recortado; puedes ver el original.'))
-  item.append(open(step.row.line))
+  item.className = 'timeline-step'
+  const time = element('time',clock(step.row.timeUtc))
+  if (step.row.timeUtc) time.dateTime = step.row.timeUtc
+  time.title = date(step.row.timeUtc)
+  const label = element('div')
+  const title = element('strong', headline(step))
+  title.dataset.level = step.row.level
+  label.append(title,element('small',step.row.level + ' · ' + step.row.service + (step.outcome ? ' · ' + step.outcome : '')))
+  const control = actions.detail?.line === step.row.line ? null : actions.open(step.row.line)
+  item.append(time,label)
+  if (control) item.append(control)
+  if (actions.detail?.line === step.row.line) item.append(rawDetail(actions))
   return item
 }
 
-function card(entry: StoryEntry, open: (line: number) => HTMLButtonElement): HTMLElement {
-  const box = element('article')
-  box.className = 'story-card'
+function card(entry: StoryEntry, actions: StoryActions): HTMLElement {
+  const box = element('details')
+  box.className = 'timeline-event'
+  box.dataset.storyLine = String(entry.steps[0].row.line)
+  box.dataset.level = entry.peakLevel
+  box.open = actions.expanded.has(box.dataset.storyLine) || entry.steps.some(s => s.row.line === actions.detail?.line)
   const marked = entry.steps.filter(s => s.eventName || ['WARN','ERROR','FATAL'].includes(s.row.level))
   const first = marked[0] ?? entry.steps[0]
   const last = marked.at(-1) ?? entry.steps.at(-1)!
-  const heading = element('div')
-  heading.className = 'story-heading'
-  heading.append(element('strong', headline(first)), element('span', fmt(entry.count) + (entry.count === 1 ? ' registro' : ' registros')))
-  if (first.row.level !== 'INFO') heading.dataset.level = first.row.level
-  box.append(element('small', date(entry.firstUtc) + (entry.firstUtc !== entry.lastUtc ? ' → ' + date(entry.lastUtc) : '')), heading)
+  const outcome = [...entry.steps].reverse().find(s => s.outcome)?.outcome
+  const title = headline(first)
+  const final = headline(last)
+  const trigger = element('summary')
+  trigger.className = 'timeline-event-summary'
+  const when = element('div')
+  when.className = 'timeline-when'
+  const stamp = element('time', clock(entry.firstUtc))
+  if (entry.firstUtc) stamp.dateTime = entry.firstUtc
+  stamp.title = date(entry.firstUtc)
+  when.append(stamp)
+  const elapsed = duration(entry)
+  if (elapsed) when.append(element('small',elapsed))
+  const marker = element('span')
+  marker.className = 'timeline-marker'
+  marker.setAttribute('aria-hidden','true')
+  const label = element('div')
+  label.className = 'timeline-label'
+  label.append(element('strong',title))
+  if (entry.count > 1 && final !== title) label.append(element('small',final))
+  const meta = element('div')
+  meta.className = 'timeline-meta'
+  const level = element('span',entry.peakLevel)
+  level.className = 'timeline-level'
+  level.dataset.level = entry.peakLevel
+  meta.append(level,element('small',fmt(entry.count) + (entry.count === 1 ? ' log' : ' logs')))
+  if (outcome) meta.append(element('small',outcome))
+  const caret = element('span','›')
+  caret.className = 'timeline-caret'
+  caret.setAttribute('aria-hidden','true')
+  trigger.append(when,marker,label,meta,caret)
+  box.append(trigger)
+  const body = element('div')
+  body.className = 'timeline-content'
   if (entry.correlation && entry.count > 1) {
-    const label = element('p', (headline(last)) + (last.outcome ? ' · ' + last.outcome : ''))
-    label.className = 'story-result'
-    box.append(label)
-    const preview = element('ol')
-    preview.className = 'story-preview'
-    for (const step of marked.slice(0,6)) preview.append(element('li', (step.row.timeUtc ? date(step.row.timeUtc).split(' ')[1] : 'Sin fecha') + ' · ' + headline(step) + (step.outcome ? ' [' + step.outcome + ']' : '')))
-    if (preview.childElementCount) box.append(preview)
-    const list = element('ol')
-    list.className = 'story-steps'
-    for (const step of entry.steps) list.append(stepLine(step, open))
-    if (entry.count > entry.steps.length) list.append(element('li', 'Se muestran los primeros y últimos 10 registros. Los originales siguen en el explorador.'))
-    box.append(disclosure('Ver pasos correlacionados (' + entry.steps.length + ' de ' + entry.count + ')', list))
-  } else {
-    if (first.eventName) box.append(element('small',first.eventName + (first.outcome ? ' · ' + first.outcome : '')))
-    box.append(open(first.row.line))
+    const caption = element('p','Registros vinculados por el mismo identificador explícito.')
+    caption.className = 'muted'
+    body.append(caption)
   }
+  const list = element('ol')
+  list.className = 'timeline-steps'
+  for (const step of entry.steps) list.append(stepLine(step,actions))
+  body.append(list)
+  if (entry.count > entry.steps.length) body.append(element('p','Se muestran los primeros y últimos 10 registros.'))
+  if (entry.correlation && entry.count > 1) body.append(actions.correlated(entry.steps[0].row.line))
+  box.append(body)
   return box
 }
 
-export function narrative(report: Report, open: (line: number) => HTMLButtonElement, group: (line: number) => HTMLButtonElement,
-  page: (label: string, page: number, boundary: boolean) => HTMLButtonElement): HTMLElement {
+function stream(entries: StoryEntry[], actions: StoryActions): HTMLElement {
+  const timeline = element('div')
+  timeline.className = 'event-timeline'
+  let previousDay = ''
+  for (const entry of entries) {
+    const currentDay = day(entry.firstUtc)
+    if (currentDay !== previousDay) {
+      const header = element('div',currentDay === 'Sin fecha' ? currentDay : currentDay + ' · UTC')
+      header.className = 'timeline-date'
+      timeline.append(header)
+      previousDay = currentDay
+    }
+    timeline.append(card(entry,actions))
+  }
+  return timeline
+}
+
+export function narrative(report: Report, actions: StoryActions): HTMLElement {
   const section = element('section')
   section.id = 'story'
   section.className = 'table-panel narrative'
@@ -70,51 +155,51 @@ export function narrative(report: Report, open: (line: number) => HTMLButtonElem
   const routine = element('span')
   routine.style.width = pct + '%'
   meter.append(routine)
-  const explanation = element('p',pct.toFixed(1) + '% de actividad periódica agrupada. Nada se elimina; errores, advertencias y señales no clasificadas permanecen accesibles.')
+  const explanation = element('p',pct.toFixed(1) + '% agrupado · Los originales siguen disponibles.')
   explanation.className = 'muted'
   section.append(stats,meter,explanation)
+  if (report.routineReviewCount) {
+    const review = element('div')
+    for (const item of report.routineReviews) {
+      const row = element('article')
+      row.className = 'finding'
+      row.append(element('strong',reviewReason[item.reason]), element('p', item.group.template), actions.group(item.group.sampleLine))
+      review.append(row)
+    }
+    section.append(disclosure('Patrones que requieren revisión · ' + report.routineReviewCount, review, true))
+  }
+  if (report.storyCount) {
+    const title = element('div')
+    title.className = 'timeline-title'
+    title.append(element('h4','Cronología de eventos'),element('span',fmt(report.storyNotableCount) + ' grupos destacados · UTC'))
+    section.append(title)
+    const marked = report.story.filter(e => e.notable)
+    const other = report.story.filter(e => !e.notable)
+    section.append(stream(marked,actions))
+    if (other.length) {
+      const unclassified = disclosure('Otras actividades · ' + fmt(report.storyCount - report.storyNotableCount) + ' grupos',stream(other,actions),actions.otherOpen || !marked.length || other.some(e=>e.steps.some(s=>s.row.line === actions.detail?.line)))
+      unclassified.id = 'other-events'
+      section.append(unclassified)
+    }
+    if (report.storyCount > 20) {
+      const controls = element('div')
+      controls.className = 'actions timeline-pages'
+      controls.append(element('span','Grupos ' + (report.storyPage * 20 + 1) + '–' + Math.min(report.storyPage * 20 + 20, report.storyCount) + ' de ' + report.storyCount),
+        actions.page('Volver una página de eventos',report.storyPage - 1,report.storyPage === 0),actions.page('Más eventos',report.storyPage + 1,(report.storyPage + 1) * 20 >= report.storyCount))
+      section.append(controls)
+    }
+  } else section.append(element('p','No hay más eventos en esta selección.'))
   if (report.routineGroupCount) {
     const list = element('div')
     for (const {group: g, maxGapSeconds, maxLatencyMs} of report.routines) {
       const row = element('article')
       row.className = 'finding'
       row.append(element('strong',fmt(g.count) + ' registros · ' + g.service),
-        element('p',g.template),element('small','Máximo intervalo: ' + maxGapSeconds + ' s' + (maxLatencyMs ? ' · tiempo inicio/fin máx. ' + maxLatencyMs + ' ms' : '')),group(g.sampleLine))
+        element('p',g.template),element('small','Máximo intervalo: ' + maxGapSeconds + ' s' + (maxLatencyMs ? ' · tiempo inicio/fin máx. ' + maxLatencyMs + ' ms' : '')),actions.group(g.sampleLine))
       list.append(row)
     }
     if (report.routineGroupCount > report.routines.length) list.append(element('p','Mostrando ' + report.routines.length + ' de ' + report.routineGroupCount + ' patrones.'))
     section.append(disclosure('Actividad periódica agrupada · ' + fmt(report.routineCount) + ' registros',list))
   }
-  if (report.routineReviewCount) {
-    const review = element("div")
-    for (const item of report.routineReviews) {
-      const row = element("article")
-      row.className = "finding"
-      row.append(element("strong",reviewReason[item.reason]), element("p", item.group.template), group(item.group.sampleLine))
-      review.append(row)
-    }
-    section.append(disclosure("Patrones que requieren revisión · " + report.routineReviewCount, review, true))
-  }
-  if (!report.storyCount) {
-    section.append(element('p','No hay más eventos en esta selección.'))
-    return section
-  }
-  section.append(element('h4', 'Cronología de eventos · ' + fmt(report.storyNotableCount) + ' grupos con señales explícitas'))
-  const marked = report.story.filter(e => e.notable)
-  const other = report.story.filter(e => !e.notable)
-  const intro = element('p','Se agrupan los registros que comparten un identificador explícito. La coincidencia no demuestra por sí sola una operación ni su causa.')
-  intro.className = 'muted'
-  section.append(intro)
-  for (const entry of marked) section.append(card(entry,open))
-  if (other.length) {
-    const list = element('div')
-    for (const entry of other) list.append(card(entry,open))
-    section.append(disclosure('Otras actividades sin clasificar · ' + fmt(report.storyCount - report.storyNotableCount) + ' grupos (' + other.length + ' en esta página)',list,!report.storyNotableCount || !marked.length))
-  }
-  const controls = element('div')
-  controls.className = 'actions'
-  controls.append(element('span','Grupos ' + (report.storyPage * 20 + 1) + '–' + Math.min(report.storyPage * 20 + 20, report.storyCount) + ' de ' + report.storyCount),
-    page('Volver una página de eventos',report.storyPage - 1,report.storyPage === 0),page('Más eventos',report.storyPage + 1,(report.storyPage + 1) * 20 >= report.storyCount))
-  section.append(controls)
   return section
 }

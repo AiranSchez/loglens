@@ -54,6 +54,9 @@ let failed = false
 let downloadError = false
 let waitingFormat = false
 let groupLine = 0
+let groupByCorrelation = false
+let storyDetail = false
+let restoreStoryFocus = 0
 let page = 0
 let detailLine = 0
 let storyPage = 0
@@ -75,7 +78,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, page, detailLine, storyPage,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, page, detailLine, storyPage,
   }
 }
 
@@ -137,6 +140,8 @@ function clearReport(): void {
   downloadError = false
   filters.reset()
   groupLine = page = detailLine = storyPage = 0
+  groupByCorrelation = storyDetail = false
+  restoreStoryFocus = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
   filtersPanel.open = false
@@ -203,18 +208,30 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       filtersPanel.hidden = false
       results.hidden = false
       groupLine = report.groupLine
+      groupByCorrelation = report.groupByCorrelation
       page = report.page
       storyPage = report.storyPage
       detailLine = report.detail?.line ?? 0
-      renderReport(view, report, selection => {
+      renderReport(view, report, storyDetail, selection => {
         if (busy() || filtersChanged() || !session?.opened) return
-        if (selection.group !== undefined) { groupLine = selection.group; page = 0; detailLine = 0 }
-        if (selection.page !== undefined) { page = selection.page; detailLine = 0 }
-        if (selection.detail !== undefined) detailLine = selection.detail
-        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0 }
+        if (selection.group !== undefined) { groupLine = selection.group; groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
+        if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
+        if (selection.page !== undefined) { page = selection.page; detailLine = 0; storyDetail = false }
+        if (selection.detail !== undefined) { detailLine = selection.detail; storyDetail = false }
+        if (selection.storyDetail !== undefined) {
+          restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
+          storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByCorrelation = false
+        }
+        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
         send(session, queryFor(session.opened))
       })
-      if (current.query.groupLine || current.query.page || current.query.detailLine) {
+      if (storyDetail && report.detail) {
+        const panel = view.querySelector<HTMLElement>("#story .log-detail")
+        panel?.scrollIntoView({block:"nearest"}); panel?.focus({preventScroll:true})
+      } else if (restoreStoryFocus) {
+        view.querySelector<HTMLButtonElement>("[data-story-original=" + JSON.stringify(String(restoreStoryFocus)) + "]")?.focus({preventScroll:true})
+        restoreStoryFocus = 0
+      } else if (current.query.groupLine || current.query.page || current.query.detailLine) {
         byId<HTMLDetailsElement>('explorer-panel').open = true
         const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
         target?.scrollIntoView({ block: 'start' })
@@ -384,6 +401,8 @@ function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
   groupLine = page = detailLine = storyPage = 0
+  groupByCorrelation = storyDetail = false
+  restoreStoryFocus = 0
   const query = queryFor(current.opened)
   if (encoder.encode(query.contains).length > 256) {
     failed = true

@@ -2,6 +2,12 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.3.1 · 30 de diciembre de 2026
+
+- Cronología visual compacta por día y hora UTC, con duración observada, gravedad máxima y número de registros. Los pasos y originales se despliegan bajo petición en el propio evento; el explorador puede filtrar por el identificador correlacionado completo.
+- 41/41 pruebas de Blood en VM y nativo, check y lint correctos, build de producción y 76 pruebas de navegador superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño).
+- Verificación de TXT y CSV del usuario: mismos recuentos de rutina y eventos; apertura del original en línea y navegación del grupo correlacionado comprobadas. QA visual con ejemplos sintéticos a 360 y 1280 px; sin datos reales versionados.
+
 ## V0.3.0 · 30 de diciembre de 2026
 
 - Detección conservadora de rutinas por cadencia, contenido estable y pares de inicio/fin correlacionados. Se señalan patrones con intervalos irregulares, cambios, ausencia de pareja o latencias fuera del margen sin eliminar sus registros.
