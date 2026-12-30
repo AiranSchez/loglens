@@ -22,6 +22,7 @@ export type Reply =
 
 export interface ProbeReport {
   results: unknown[]
+  timings: { engineMs: number; executions: number }[]
   pages: number[]
   growth: boolean
   guarded: boolean

@@ -62,6 +62,9 @@ test('ABI: centinelas intactos, reintento exacto y crecimiento real', async ({ p
   expect(required).toBeGreaterThan(8)
   expect(retry.retrySizes).toEqual([required, required])
   expect(retry.capacities).toEqual([8, required])
+  expect(retry.timings).toHaveLength(1)
+  expect(retry.timings[0].executions).toBe(2)
+  expect(retry.timings[0].engineMs).toBeGreaterThanOrEqual(0)
   expect(retry.outstanding).toBe(0)
 
   const growth = await run(page, [fixture.text], 'text', 1, 'growth')
@@ -88,6 +91,8 @@ test('64 KiB: 100 consultas estables tras calentar, también alternando tamaños
     const files = [`${date} ${padded}`]
     if (alternating) files.push(fixture.text)
     const report = await run(page, files, 'text', 110)
+    expect(report.timings).toHaveLength(110)
+    expect(report.timings.every(t => t.executions >= 1 && t.executions <= 2 && Number.isFinite(t.engineMs) && t.engineMs >= 0)).toBe(true)
     expect(report.results.slice(10)).toEqual(
       Array.from({ length: 100 }, (_, i) => alternating && i % 2 ? expected : { ...expected, message: padded }),
     )

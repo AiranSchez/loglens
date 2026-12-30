@@ -1,3 +1,5 @@
+import type { EngineTiming } from './protocol'
+
 export interface EngineExports {
   memory: WebAssembly.Memory
   blood_alloc(size: number, alignment: number): number
@@ -33,6 +35,12 @@ export async function loadEngine(url: string): Promise<EngineExports> {
 export class WasmSession {
   private file = empty
   private closed = false
+  private engineMs = 0
+  private executions = 0
+
+  get timing(): EngineTiming {
+    return { engineMs: this.engineMs, executions: this.executions }
+  }
 
   constructor(private readonly engine: EngineExports, private readonly outputSize = 64 * 1024) {}
 
@@ -45,6 +53,8 @@ export class WasmSession {
   }
 
   query(request: object): unknown {
+    this.engineMs = 0
+    this.executions = 0
     return this.run(() => {
       const encoded = new TextEncoder().encode(JSON.stringify(request))
       const input = this.reserve(encoded.length)
@@ -84,8 +94,11 @@ export class WasmSession {
   }
 
   private execute(input: Region, output: Region): number {
+    const start = performance.now()
     const length = this.engine.loglens_query(this.file.ptr, this.file.size, input.ptr,
       input.size, output.ptr, output.size)
+    this.engineMs += performance.now() - start
+    this.executions++
     if (!Number.isInteger(length) || length <= 0 || length > maxResponse) {
       throw new Error('Longitud WASM inválida')
     }

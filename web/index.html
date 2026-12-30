@@ -58,6 +58,21 @@
           <h2 id="results-title">Resultados</h2>
           <button id="download" type="button" disabled>Descargar Markdown</button>
         </div>
+        <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" hidden>
+          <dl>
+            <div class="engine-metric">
+              <dt>Tiempo del motor Blood</dt>
+              <dd id="engine-time"></dd>
+              <small id="engine-calls"></small>
+            </div>
+            <div>
+              <dt>Tamaño del archivo</dt>
+              <dd id="file-size"></dd>
+              <small id="file-name"></small>
+            </div>
+          </dl>
+          <div class="metric-caption"><span>Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>
+        </section>
         <p class="muted">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
         <p id="previous-result" class="muted" hidden>Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
         <div id="report"></div>

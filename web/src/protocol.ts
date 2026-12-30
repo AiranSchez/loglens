@@ -48,9 +48,11 @@ export type Command = Ids & (
   { type: 'open'; bytes: ArrayBuffer; query: Query } |
   { type: 'query'; query: Query }
 )
+export interface EngineTiming { engineMs: number; executions: number }
+
 export type Reply = Ids & (
   { type: 'ready' } |
-  { type: 'result'; result: Result } |
+  { type: 'result'; result: Result; timing: EngineTiming } |
   { type: 'error'; error: 'load' | 'abi' | 'memory' }
 )
 

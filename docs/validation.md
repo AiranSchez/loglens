@@ -2,6 +2,12 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.3.3 · 30 de diciembre de 2026
+
+- Tiempo de ejecución acumulado de llamadas al motor WASM, incluido el reintento ABI por búfer, y tamaño exacto del fichero visibles al importar. Se preserva la medida inicial al consultar y se muestra la última consulta por separado.
+- 79 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño). El test ABI confirma las dos ejecuciones en un reintento y el test de flujo verifica bytes UTF-8, persistencia al filtrar y reinicio al reemplazar o limpiar.
+- Tres ficheros reales de diferentes tamaños comprobados localmente, sin versionar datos ni enviar información a servidores. La medición depende del equipo, navegador y carga; no es un benchmark universal.
+
 ## V0.3.2 · 30 de diciembre de 2026
 
 - Vista de incidencias automática cuando hay WARN/ERROR/FATAL. Agrupa por identificador, ordena por primera incidencia, conserva la primera incidencia aun en correlaciones de más de 20 registros y permite recuperar la vista completa mediante un selector.

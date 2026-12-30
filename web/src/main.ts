@@ -1,7 +1,7 @@
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
-  type Query, type Reply, type Report, type StoryMode } from './protocol'
+  type Query, type Reply, type Report, type StoryMode, type EngineTiming } from './protocol'
 import { renderReport } from './render'
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -29,6 +29,12 @@ const download = byId<HTMLButtonElement>('download')
 const results = byId('results')
 const view = byId('report')
 const previousResult = byId('previous-result')
+const metrics = byId('import-metrics')
+const engineTime = byId('engine-time')
+const engineCalls = byId('engine-calls')
+const fileSize = byId('file-size')
+const fileName = byId('file-name')
+const lastQueryTime = byId('last-query-time')
 
 interface Session {
   worker: Worker
@@ -40,6 +46,7 @@ interface Session {
   pending?: number
   query?: Query
   timer: number
+  firstTiming?: EngineTiming
 }
 
 const levelName = (name: string) => name === 'UNKNOWN' ? 'Desconocido' : name
@@ -135,6 +142,12 @@ function discard(keepAlive = false): void {
 }
 
 function clearReport(): void {
+  metrics.hidden = true
+  lastQueryTime.hidden = true
+  engineTime.textContent = fileSize.textContent = fileName.textContent = engineCalls.textContent = lastQueryTime.textContent = ""
+  delete engineTime.dataset.ms
+  delete engineTime.dataset.executions
+  delete fileSize.dataset.bytes
   report = undefined
   applied = undefined
   failed = false
@@ -150,6 +163,32 @@ function clearReport(): void {
   results.hidden = true
   view.replaceChildren()
   releaseDownload()
+}
+
+const metricNumber = new Intl.NumberFormat("es-ES", {maximumFractionDigits: 2})
+const timeLabel = (ms: number) => ms < 1 ? "< 1 ms" : metricNumber.format(ms) + " ms"
+function sizeLabel(bytes: number): string {
+  if (bytes < 1024) return bytes + " B"
+  if (bytes < 1024 * 1024) return metricNumber.format(bytes / 1024) + " KiB"
+  return metricNumber.format(bytes / (1024 * 1024)) + " MiB"
+}
+
+function showMetrics(current: Session, timing: EngineTiming, first: boolean): void {
+  if (!source || !Number.isFinite(timing.engineMs) || timing.engineMs < 0 || ![1, 2].includes(timing.executions)) return
+  current.firstTiming ??= timing
+  const initial = current.firstTiming
+  engineTime.textContent = timeLabel(initial.engineMs)
+  engineTime.dataset.ms = String(initial.engineMs)
+  engineTime.dataset.executions = String(initial.executions)
+  engineCalls.textContent = initial.executions === 1 ? "1 ejecución de Blood" : initial.executions + " ejecuciones (ajuste del búfer de salida)"
+  fileSize.textContent = sizeLabel(source.size)
+  fileSize.dataset.bytes = String(source.size)
+  fileSize.title = source.size.toLocaleString("es-ES") + " bytes"
+  fileName.textContent = source.name
+  fileName.title = source.name
+  lastQueryTime.hidden = first
+  lastQueryTime.textContent = first ? "" : "Última consulta: " + timeLabel(timing.engineMs)
+  metrics.hidden = false
 }
 
 function fatal(message: string): void {
@@ -209,6 +248,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       selectOptions(service, report.services.map(item => item.name), name => name)
       filtersPanel.hidden = false
       results.hidden = false
+      showMetrics(current, data.timing, firstResult)
       groupLine = report.groupLine
       groupByCorrelation = report.groupByCorrelation
       page = report.page

@@ -1,4 +1,4 @@
-# LogLens · 0.3.2
+# LogLens · 0.3.3
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -135,3 +135,5 @@ del navegador. Las reglas no dependen del dominio de una aplicación.
 La cronología presenta filas compactas por fecha y hora UTC, gravedad máxima, duración observada y número de logs. Pulsa en un evento para desplegar sus pasos; el detalle y el registro original se consultan en la propia cronología. Los grupos correlacionados pueden abrirse completos en el explorador paginado. Las gráficas y estadísticas siguen disponibles como análisis secundario.
 
 Al encontrar advertencias o errores, la cronología abre por defecto la vista de incidencias. Cada grupo conserva sus registros correlacionados y se ordena por la primera incidencia observada. La vista de actividad completa permite recuperar los demás grupos con paginación y las rutinas plegadas permanecen accesibles. El recuento de repeticiones no implica que las operaciones normales sean ruido.
+
+El encabezado de resultados muestra el tamaño exacto del fichero en bytes (con unidad legible) y el tiempo de ejecución del motor Blood en WASM para el análisis inicial. El cronómetro suma las llamadas a loglens_query, incluido un eventual reintento por tamaño del búfer de salida; excluye lectura del fichero, transferencia, validación de resultados y renderizado. Conserva la medida inicial al filtrar y muestra por separado la última consulta.
