@@ -121,3 +121,20 @@ button:disabled { cursor: not-allowed; }
 body:has(#results:not([hidden])) #drop > p:not(#status) { display: none; }
 @media (max-width: 800px) { .overview-grid { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .finding-heading strong { min-width: 0; overflow-wrap: anywhere; }
+
+.narrative { border-top: 3px solid var(--accent); }
+.noise-stats { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; margin-top:1rem; }
+.noise-meter { height:.8rem; background:var(--accent); display:flex; justify-content:flex-end; border-radius:.2rem; overflow:hidden; }
+.noise-meter span { display:block; background:var(--line); }
+.story-card { padding:.9rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.story-card > small { color:var(--muted); font-variant-numeric:tabular-nums; }
+.story-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35rem; margin-top:.25rem; }
+.story-heading span { color:var(--muted); font-size:.85rem; }
+.story-result { font-weight:600; color:var(--muted); }
+.story-steps { padding-left:1.3rem; }
+.story-steps li { margin-bottom:.8rem; }
+.story-step-title { display:flex; flex-wrap:wrap; gap:.5rem; align-items:baseline; }
+.story-step-title time, .story-step-title span { font-size:.85rem; color:var(--muted); }
+.story-card button, .narrative button { min-height:44px; }
+.story-preview { margin:.5rem 0; padding-left:1.3rem; font-size:.9rem; color:var(--muted); }
+.story-preview li { padding:.15rem 0; }

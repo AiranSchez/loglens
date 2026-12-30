@@ -1,0 +1,72 @@
+namespace loglens
+
+fn periodic_logs() -> str {
+    let out = ""
+    let base = time_ns("2026-01-01T10:00:00Z") ?? 0
+    for i in 0u64..12u64 {
+        let time = utc(base + i.to_i64() * 60000000000)
+        out.push("${time} INFO [monitor] Heartbeat OK\n")
+    }
+    out
+}
+
+test "Actividad regular se agrupa y los warnings permanecen en cronología" {
+    let input = periodic_logs()
+    input.push("2026-01-01T10:12:00Z WARN [monitor] Heartbeat delayed\n2026-01-01T10:13:00Z INFO [api] Operation requested")
+    let report = analyze(input, text_query())?
+    assert report.matched == 14
+    assert report.routineCount == 12
+    assert report.routineGroupCount == 1
+    assert report.storyCount == 2
+    assert report.storyNotableCount == 1
+    assert (report.story.get(0)?).notable
+}
+
+test "Periodicidad irregular y mensajes de error INFO no se pliegan" {
+    let input = periodic_logs()
+    input.push("2026-01-01T11:30:00Z INFO [monitor] Heartbeat OK")
+    let report = analyze(input, text_query())?
+    assert report.routineCount == 0
+    assert report.routineReviewCount == 1
+    assert (report.routineReviews.get(0)?).reason == "irregular_gap"
+    assert report.storyCount == 13
+}
+
+test "Cronología correlaciona por identificador explícito y conserva resultados" {
+    let input = "{\"Timestamp\":\"2026-01-01T10:00:00Z\",\"LogLevel\":\"Information\",\"Message\":\"Work requested\",\"State\":{\"RequestId\":\"abc\",\"EventName\":\"work.requested\"}}\n{\"Timestamp\":\"2026-01-01T10:00:02Z\",\"LogLevel\":\"Information\",\"Message\":\"Work completed\",\"State\":{\"RequestId\":\"abc\",\"EventName\":\"work.completed\",\"Outcome\":\"completed\"}}"
+    let report = analyze(input, "{\"version\":1,\"format\":\"jsonl\",\"level\":\"\",\"service\":\"\",\"contains\":\"\",\"fromUtc\":\"\",\"toUtc\":\"\"}")?
+    assert report.storyCount == 1
+    let entry = report.story.get(0)?
+    assert entry.count == 2
+    assert entry.notable
+    assert (entry.steps.get(1)?).outcome == "completed"
+    assert (entry.steps.get(0)?).eventName == "work.requested"
+}
+
+priv fn route_sample(slow: bool, missing: bool) -> str {
+    let out = ""
+    let base = time_ns("2026-01-01T10:00:00Z") ?? 0
+    for i in 0u64..12u64 {
+        let start = utc(base + i.to_i64() * 60000000000)
+        let elapsed: i64 = if slow && i == 11 { 1500000000 } else { 10000000 }
+        let end = utc(base + i.to_i64() * 60000000000 + elapsed)
+        out.push("{\"Timestamp\":\"${start}\",\"LogLevel\":\"Information\",\"Message\":\"Executing endpoint GET /health\",\"Category\":\"api\",\"TraceId\":\"t${i}\",\"State\":{\"EndpointName\":\"GET /health\",\"{OriginalFormat}\":\"Executing endpoint\"}}\n")
+        if !(missing && i == 11) {
+            out.push("{\"Timestamp\":\"${end}\",\"LogLevel\":\"Information\",\"Message\":\"Executed endpoint GET /health\",\"Category\":\"api\",\"TraceId\":\"t${i}\",\"State\":{\"EndpointName\":\"GET /health\",\"{OriginalFormat}\":\"Executed endpoint\"}}\n")
+        }
+    }
+    out
+}
+
+test "Pares HTTP periódicos: solo se pliegan si el inicio y fin son inequívocos y rápidos" {
+    let query = "{\"version\":1,\"format\":\"jsonl\",\"level\":\"\",\"service\":\"\",\"contains\":\"\",\"fromUtc\":\"\",\"toUtc\":\"\"}"
+    let clean = analyze(route_sample(false,false), query)?
+    assert clean.routineCount == 24
+    assert clean.storyCount == 0
+    let slow = analyze(route_sample(true,false), query)?
+    assert slow.routineCount == 0
+    assert slow.routineReviewCount == 2
+    let missing = analyze(route_sample(false,true), query)?
+    assert missing.routineCount == 0
+    assert missing.routineReviewCount >= 1
+}

@@ -1,0 +1,75 @@
+namespace loglens
+
+@derive(Copy)
+struct StoryRange {
+    start: u64
+    end: u64
+    first: Option<i64>
+    last: Option<i64>
+    line: u64
+    notable: bool
+}
+
+fn chronological(a: GroupItem, b: GroupItem) -> std.Ordering {
+    if a.time is .None && b.time is .Some(_) { return .Greater }
+    if b.time is .None && a.time is .Some(_) { return .Less }
+    let order = compare_seconds(a.time ?? 0, b.time ?? 0)
+    if order != .Equal { return order }
+    compare_line(a, b)
+}
+
+fn compare_story_key(a: GroupItem, b: GroupItem) -> std.Ordering {
+    let key = std.bytes.cmp(a.signals.correlation, b.signals.correlation)
+    if key != .Equal { return key }
+    chronological(a, b)
+}
+
+fn compare_story_range(a: StoryRange, b: StoryRange) -> std.Ordering {
+    if a.notable != b.notable { return if a.notable { .Less } else { .Greater } }
+    if a.first is .None && b.first is .Some(_) { return .Greater }
+    if b.first is .None && a.first is .Some(_) { return .Less }
+    let order = compare_seconds(a.first ?? 0, b.first ?? 0)
+    if order != .Equal { return order }
+    if a.line < b.line { .Less } else if a.line > b.line { .Greater } else { .Equal }
+}
+
+fn build_story(mut items: Vec<GroupItem>, page: u64, mut report: Report) {
+    items.sort_by(compare_story_key)
+    let rows = items.view_of()
+    let ranges = Vec.new<StoryRange>()
+    let start: u64 = 0
+    while start < rows.len() {
+        let end = start + 1
+        if rows[start].signals.correlation != "" {
+            while end < rows.len() && rows[end].signals.correlation == rows[start].signals.correlation { end = end + 1 }
+        }
+        let last = rows[start].time
+        let notable = false
+        for row in rows[start..end] {
+            if row.time is .Some(ns) { last = .Some(ns) }
+            let order = level_order(row.level)
+            if row.signals.eventName != "" || (order >= 3 && order <= 5) { notable = true }
+        }
+        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable })
+        if notable { report.storyNotableCount = report.storyNotableCount + 1 }
+        start = end
+    }
+    ranges.sort_by(compare_story_range)
+    report.storyCount = ranges.len()
+    report.storyPage = page
+    let offset = std.num.min(page * 20, ranges.len())
+    for range in ranges.view_of()[offset..std.num.min(offset + 20, ranges.len())] {
+        let steps = Vec.new<StoryStep>()
+        for i in range.start..range.end {
+            if range.end - range.start > 20 && i >= range.start + 10 && i < range.end - 10 { continue }
+            let item = rows[i]
+            steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone() })
+        }
+        report.story.push(StoryEntry {
+            correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, count: range.end - range.start,
+            firstUtc: match range.first { .Some(ns) => .Some(utc(ns)), .None => .None },
+            lastUtc: match range.last { .Some(ns) => .Some(utc(ns)), .None => .None },
+            steps,
+        })
+    }
+}

@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.3.0 · 30 de diciembre de 2026
+
+- Detección conservadora de rutinas por cadencia, contenido estable y pares de inicio/fin correlacionados. Se señalan patrones con intervalos irregulares, cambios, ausencia de pareja o latencias fuera del margen sin eliminar sus registros.
+- Cronología paginada de eventos no rutinarios, con señales explícitas priorizadas, correlación por identificadores estructurados y detalle de registros originales. No se infieren causas ni operaciones únicas.
+- 40/40 pruebas del motor Blood en VM y nativo; check y lint sin hallazgos. 76 tests Playwright superados en Chromium, Firefox y WebKit, dos benchmarks omitidos intencionalmente. Build correcto.
+- Se verificaron de nuevo los dos formatos reales del usuario localmente; ambos coincidieron en recuentos, rutina probable y grupos destacados. El render se comprobó con ejemplos sintéticos y a 360 px. No se versionó ningún dato real ni se publicó la app.
+
 ## V0.2.2 · 30 de diciembre de 2026
 
 - Diagnóstico visual: recuentos de registros, errores, advertencias y repeticiones adicionales basadas en grupos; periodo UTC, incidencias ordenadas por gravedad y frecuencia, hasta 50 grupos por nivel con total explícito.

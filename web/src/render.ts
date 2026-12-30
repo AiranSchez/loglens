@@ -1,5 +1,6 @@
 import { diagnosisName } from './markdown'
 import { summary, findings, chronology, disclosure } from './dashboard'
+import { narrative } from './narrative'
 import type { Count, Report } from './protocol'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
@@ -56,7 +57,7 @@ function empty(title: string): HTMLElement {
   return paragraph
 }
 
-type ExplorerSelection = { group?: number; page?: number; detail?: number }
+type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number }
 
 function action(label: string, run: () => void, boundary = false): HTMLButtonElement {
   const button = element('button', label)
@@ -80,7 +81,10 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
   const overview = element('div')
   overview.className = 'overview-grid'
   overview.append(findings(report, investigate), chronology(report, exact))
-  root.replaceChildren(summary(report), overview, split)
+  root.replaceChildren(summary(report), narrative(report,
+    line => action("Ver registro", () => select({group: 0, detail: line})),
+    line => action("Ver patrón", () => select({group: line})),
+    (label, page, boundary) => action(label, () => select({storyPage: page}), boundary)), overview, split)
   const repeated = element('section')
   repeated.className = 'table-panel'
   repeated.append(element('h3', 'Mensajes más repetidos'))

@@ -9,7 +9,7 @@ fn query_model(request: [u8]) -> Query fails { DomainError } {
         fail domain("BAD_QUERY")
     }
     if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
-    if q.page > 10000 { fail domain("BAD_QUERY") }
+    if q.page > 10000 || q.storyPage > 10000 { fail domain("BAD_QUERY") }
     if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
     q
 }
@@ -94,7 +94,7 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
         }
         analysis.items.push(GroupItem {
             level: event.level.clone(), service: event.service.clone(), template: template_for(if event.pattern == "" { event.message } else { event.pattern }), message: event.message.clone(),
-            line: event.line, time: event.time,
+            line: event.line, time: event.time, signals: event.signals.clone(),
         })
         let order = level_order(event.level)
         if event.time is .Some(ns) { analysis.dated.push(TimedLevel { time: ns, order }) }
@@ -149,7 +149,7 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     }
     analysis.report.firstUtc = match analysis.first { .Some(ns) => .Some(utc(ns)), .None => .None }
     analysis.report.lastUtc = match analysis.last { .Some(ns) => .Some(utc(ns)), .None => .None }
-    groups(mut analysis.items, mut analysis.report)
+    groups(mut analysis.items, mut analysis.report, q.storyPage)
     explore(mut analysis.items, q, mut analysis.report)
     if analysis.report.detail is .None {
         analysis.report.detailRaw = .None

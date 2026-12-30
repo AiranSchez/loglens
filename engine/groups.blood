@@ -7,6 +7,7 @@ struct GroupItem {
     message: str
     line: u64
     time: Option<i64>
+    signals: Signals = Signals {}
 }
 
 struct RankedGroup {
@@ -84,7 +85,9 @@ fn ranked_range(items: [GroupItem]) -> RankedGroup {
     result
 }
 
-fn groups(mut items: Vec<GroupItem>, mut report: Report) {
+fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64) {
+    let pairs = route_pairs(items.view_of())
+    let remaining = Vec.new<GroupItem>()
     items.sort_by(compare_key)
     let slice = items.view_of()
     let ranked = Vec.new<RankedGroup>()
@@ -92,9 +95,16 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report) {
     while start < slice.len() {
         let end = start + 1
         while end < slice.len() && compare_key(slice[start], slice[end]) == .Equal { end = end + 1 }
-        ranked.push(ranked_range(slice[start..end]))
+        let group = ranked_range(slice[start..end])
+        if routine(slice[start..end], group, pairs, mut report) {
+            ()
+        } else {
+            for item in slice[start..end] { remaining.push(item.clone()) }
+        }
+        ranked.push(group)
         start = end
     }
+    build_story(mut remaining, story_page, mut report)
     ranked.sort_by(compare_rank)
     report.groupCount = ranked.len()
     for key in ranked.view_of()[..std.num.min(ranked.len(), 20)] {

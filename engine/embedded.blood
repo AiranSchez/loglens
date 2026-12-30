@@ -27,7 +27,7 @@ fn declared_pattern(doc: std.json.Value, message: str) -> str {
     if format == "" { return "" }
     let event_only = format == "{EventName}"
     let pattern = if event_only { message.clone() } else { format }
-    for key in ["ErrorCode", "ErrorMessage", "StatusCode", "ResultCode", "ActionCode", "Reason", "Status", "EventName", "EndpointName"] {
+    for key in ["ErrorCode", "ErrorMessage", "StatusCode", "ResultCode", "ActionCode", "Reason", "Status", "Outcome", "EventName", "EndpointName"] {
         if state.get_view(key) is .Some(value) {
             let text = if value.as_str() is .Some(s) { s } else { std.json.encode(value) }
             if text != "" && text != "null" && std.text.len(text) <= 128 && !(event_only && key == "EventName") {
@@ -73,7 +73,7 @@ fn enrich(move fields: Fields) -> Fields {
         let (level, _) = json_field(obj, ["level", "severity", "LogLevel", "Level", "Severity", "@l"])
         let (service, _) = json_field(obj, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category"])
         let pattern = declared_pattern(obj, message)
-        Fields { message, timestamp, level, service, pattern }
+        Fields { message, timestamp, level, service, pattern, signals: signals(obj) }
     } else if wrapped {
         console_fields(payload)
     } else {
@@ -86,5 +86,6 @@ fn enrich(move fields: Fields) -> Fields {
         level: if fields.level == "" || known_level(fields.level) == .Some("UNKNOWN") { inner.level.clone() } else { fields.level.clone() },
         service: if fields.service == "" { inner.service.clone() } else { fields.service.clone() },
         pattern: if inner.pattern == "" { fields.pattern.clone() } else { inner.pattern.clone() },
+        signals: if doc is .Some(_) { inner.signals.clone() } else { fields.signals.clone() },
     }
 }

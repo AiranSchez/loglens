@@ -242,3 +242,28 @@ test('Diagnóstico visual: repeticiones, actividad, incidencias y acceso al deta
   await page.locator('#incidents .finding').filter({hasText: 'Reintento'}).getByRole('button', {name: 'Investigar'}).click()
   await expect(page.getByText('Registros 1–2 de 2')).toBeVisible()
 })
+
+test('V0.3: rutina plegada, warning visible, grupos correlacionados y detalle original', async ({page}) => {
+  await ready(page)
+  const events = Array.from({length: 12}, (_,i) => ({
+    Timestamp: new Date(Date.UTC(2026,0,1,10,i)).toISOString(),
+    LogLevel: 'Information', Category: 'monitor', Message: 'Heartbeat OK',
+    State: {'{OriginalFormat}': 'Heartbeat OK'},
+  }))
+  const rows = [...events,
+    {Timestamp:'2026-01-01T10:12:00Z', LogLevel:'Information', Category:'api', Message:'Work requested',State:{EventName:'work.requested',RequestId:'a'}},
+    {Timestamp:'2026-01-01T10:12:01Z', LogLevel:'Information', Category:'api', Message:'Work completed',State:{EventName:'work.completed',RequestId:'a',Outcome:'completed'}},
+    {Timestamp:'2026-01-01T10:13:00Z', LogLevel:'Warning', Category:'api', Message:'Check connection'},
+  ]
+  await choose(page,{name:'routine.jsonl',contents:rows.map(r=>JSON.stringify(r)).join('\n')})
+  await expect(page.getByRole('status')).toContainText('15 coincidencias')
+  const story=page.locator('#story')
+  await expect(story).toContainText('12 de rutina probable')
+  await expect(story).toContainText('3 registros para revisar')
+  await expect(story).toContainText('Work requested')
+  await expect(story).toContainText('Work completed')
+  await expect(story).toContainText('Check connection')
+  await story.getByText('Ver pasos correlacionados (2 de 2)').click()
+  await story.getByRole('button',{name:'Ver registro',exact:true}).first().click()
+  await expect(page.locator('.log-detail')).toContainText('Work requested')
+})

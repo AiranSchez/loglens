@@ -56,6 +56,7 @@ let waitingFormat = false
 let groupLine = 0
 let page = 0
 let detailLine = 0
+let storyPage = 0
 let downloadURL: string | undefined
 
 function announce(message: string, error = false): void {
@@ -74,7 +75,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, page, detailLine,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, page, detailLine, storyPage,
   }
 }
 
@@ -135,7 +136,7 @@ function clearReport(): void {
   failed = false
   downloadError = false
   filters.reset()
-  groupLine = page = detailLine = 0
+  groupLine = page = detailLine = storyPage = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
   filtersPanel.open = false
@@ -195,6 +196,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
     downloadError = false
     if (dataResult.ok) {
       const firstResult = !report
+      const storyChanged = report?.storyPage !== dataResult.storyPage
       report = dataResult
       applied = current.query
       selectOptions(service, report.services.map(item => item.name), name => name)
@@ -202,12 +204,14 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       results.hidden = false
       groupLine = report.groupLine
       page = report.page
+      storyPage = report.storyPage
       detailLine = report.detail?.line ?? 0
       renderReport(view, report, selection => {
         if (busy() || filtersChanged() || !session?.opened) return
         if (selection.group !== undefined) { groupLine = selection.group; page = 0; detailLine = 0 }
         if (selection.page !== undefined) { page = selection.page; detailLine = 0 }
         if (selection.detail !== undefined) detailLine = selection.detail
+        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0 }
         send(session, queryFor(session.opened))
       })
       if (current.query.groupLine || current.query.page || current.query.detailLine) {
@@ -216,6 +220,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
         target?.scrollIntoView({ block: 'start' })
       }
       if (firstResult) results.scrollIntoView({ block: 'start' })
+      else if (storyChanged && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
       announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)
@@ -378,7 +383,7 @@ drop.addEventListener('drop', e => {
 function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
-  groupLine = page = detailLine = 0
+  groupLine = page = detailLine = storyPage = 0
   const query = queryFor(current.opened)
   if (encoder.encode(query.contains).length > 256) {
     failed = true

@@ -39,6 +39,8 @@ export function markdown(report: Report, query: Query): string {
     `- Sin fecha entre las coincidencias: ${report.undated}`, '',
     ...(report.matched === 0 ? ['No hay coincidencias con estos filtros.', ''] : []),
     '- Repeticiones adicionales: ' + (report.matched - report.groupCount), '',
+    ...(report.routineCount ? [`- Rutina probable (agrupada, no descartada): ${report.routineCount} registros en ${report.routineGroupCount} patrones.`,
+      `- Otros registros: ${report.matched - report.routineCount}.`, ''] : []),
     '## Hallazgos prioritarios', '',
     ...(!report.findings.length ? ['No hay errores ni advertencias reconocidos en la selección.' + (report.levels.find(x => x.name === 'UNKNOWN')?.count ? ' Hay registros de nivel desconocido; no se puede descartar que contengan incidencias.' : '')] :
       report.findings.map(({ group, sample }) =>

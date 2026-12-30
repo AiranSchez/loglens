@@ -1,4 +1,4 @@
-# LogLens · 0.2.2
+# LogLens · 0.3.0
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -112,3 +112,22 @@ desplegado ni modificado el sitio personal.
 **Licencia propuesta:** [MIT](LICENSE), con titularidad pendiente de
 confirmación antes de publicar. El compilador, el runtime y las dependencias
 conservan sus propios avisos y condiciones. Los [avisos incluidos con Blood 0.0.26](web/public/legal/blood/THIRD-PARTY-NOTICES.md) se conservan en el paquete.
+
+## Cronología operativa (0.3)
+
+El panel «Qué ha pasado» separa rutinas probables de otros registros, sin borrarlos.
+Solo se pliegan patrones de nivel INFO/DEBUG/TRACE, con al menos 12 eventos
+fechados durante al menos cinco minutos, y una cadencia sin huecos grandes.
+Para mensajes de inicio/fin de endpoint se exige el mismo servicio, endpoint
+e identificador de traza, un único inicio y fin y tiempos dentro del margen
+(1 s absoluto, y máximo 4 veces la mediana o 250 ms). Para señales como
+heartbeat, polling o snapshots se exige contenido estable. Patrones con
+señales de fallo, cambios, parejas incompletas o cadencia irregular se
+mantienen visibles para revisión. No es una clasificación de causa raíz.
+
+Los eventos con nombre estructurado y los WARN/ERROR/FATAL se priorizan,
+y se correlacionan cuando comparten un identificador de solicitud, operación,
+correlación, transacción, comando o traza reconocido. No se presume que una
+coincidencia sea una operación única. Los demás registros se pueden abrir
+en la misma cronología o en el explorador original, y no se envía nada fuera
+del navegador. Las reglas no dependen del dominio de una aplicación.

@@ -9,7 +9,7 @@ export interface EngineExports {
 type Region = { ptr: number; size: number }
 
 const empty: Region = { ptr: 0, size: 0 }
-const maxResponse = 2 * 1024 * 1024
+const maxResponse = 4 * 1024 * 1024
 
 export async function loadEngine(url: string): Promise<EngineExports> {
   const response = await fetch(url)

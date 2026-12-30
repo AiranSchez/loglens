@@ -12,6 +12,7 @@ struct Query {
     groupLine: u64 = 0
     page: u64 = 0
     detailLine: u64 = 0
+    storyPage: u64 = 0
 }
 
 @derive(std.Json)
@@ -66,6 +67,25 @@ struct Bucket {
 struct Diagnostic { code: str, line: Option<u64>, byteOffset: Option<u64> }
 
 @derive(std.Json)
+struct StoryStep { row: LogRow, eventName: str, outcome: str }
+
+@derive(std.Json)
+struct StoryEntry {
+    correlation: str
+    notable: bool
+    count: u64
+    firstUtc: Option<str>
+    lastUtc: Option<str>
+    steps: Vec<StoryStep>
+}
+
+@derive(std.Json)
+struct RoutineReview { group: Group, reason: str }
+
+@derive(std.Json)
+struct RoutineGroup { group: Group, maxGapSeconds: u64, maxLatencyMs: u64 }
+
+@derive(std.Json)
 struct Report {
     version: u32 = 1
     ok: bool = true
@@ -94,6 +114,15 @@ struct Report {
     lastUtc: Option<str> = .None
     findings: Vec<Finding> = Vec.new()
     findingCount: u64 = 0
+    routineCount: u64 = 0
+    routineGroupCount: u64 = 0
+    routines: Vec<RoutineGroup> = Vec.new()
+    routineReviewCount: u64 = 0
+    routineReviews: Vec<RoutineReview> = Vec.new()
+    storyCount: u64 = 0
+    storyNotableCount: u64 = 0
+    storyPage: u64 = 0
+    story: Vec<StoryEntry> = Vec.new()
 }
 
 struct Event {
@@ -103,6 +132,7 @@ struct Event {
     service: str
     message: str
     pattern: str = ""
+    signals: Signals = Signals {}
 }
 
 fn domain(code: str) -> DomainError { DomainError { code: code.clone() } }
