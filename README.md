@@ -140,8 +140,8 @@ Si se aloja en el futuro, servir **solo** el contenido de `web/dist/` en
 assets ausentes a HTML. El preview es solo para validación local. No se ha
 desplegado ni modificado el sitio personal.
 
-**Licencia propuesta:** [MIT](LICENSE), con titularidad pendiente de
-confirmación antes de publicar. El compilador, el runtime y las dependencias
+**Licencia:** [MIT](LICENSE), Copyright (c) 2026 Airán Sánchez.
+El compilador, el runtime y las dependencias
 conservan sus propios avisos y condiciones. Consulta los [avisos de Blood](web/public/legal/blood/THIRD-PARTY-NOTICES.md)
 y los [avisos de las dependencias del frontend](web/public/legal/NOTICE.txt).
 

@@ -5,7 +5,8 @@
 El lanzamiento público todavía no se ha realizado. Este candidato conserva la
 arquitectura local: Blood/WASM en un Web Worker y una interfaz estática; ningún
 backend, analítica web, fuente remota o servicio de IA. La demo es sintética y
-se genera en el navegador. El historial de Git sigue siendo privado.
+se genera en el navegador. El código se publica bajo licencia MIT; el
+despliegue de la aplicación en la web personal es un paso independiente.
 
 ### Preparación
 
@@ -70,9 +71,8 @@ Astro y Vercel. No se modificó ni publicó el repositorio original.
 
 ## Puertas pendientes
 
-- Confirmar titular y año de la licencia MIT del código propio antes de
-  publicar el repositorio. La licencia de Blood y los avisos de terceros ya
-  se distribuyen.
+- Licencia MIT confirmada: Copyright (c) 2026 Airán Sánchez. La licencia de
+  Blood y los avisos de terceros ya se distribuyen.
 - La prueba de iPhone usa el perfil móvil de Playwright y WebKit de escritorio;
   no sustituye una prueba en un iPhone físico. En móviles con poca memoria
   pueden ser necesarios archivos más pequeños.
