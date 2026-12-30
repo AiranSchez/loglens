@@ -1,5 +1,7 @@
 LogLens — third-party notices
 
+LogLens: MIT License, Copyright (c) 2026 Airán Sánchez. See LICENSE.txt.
+
 Blood 0.0.26: see blood/LICENSE, blood/THIRD-PARTY-NOTICES.md and blood/UNICODE-LICENSE.txt in this directory.
 
 Frontend production dependency notices (including transitive dependencies):

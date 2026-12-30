@@ -1,6 +1,8 @@
-# LogLens · 0.9.9
+# LogLens · 0.10.0
 
 **Encuentra las incidencias sin perderte entre miles de líneas de logs.**
+
+[Abrir LogLens en airanschez.com](https://www.airanschez.com/loglens/)
 
 LogLens es un analizador local de logs en español, inglés y japonés. El motor
 [Blood](https://github.com/anomalyco/blood) 0.0.26, compilado a WebAssembly,
@@ -307,3 +309,10 @@ La versión de producción incluye favicon, metadatos para compartir, avisos de
 dependencias y una política de seguridad de contenido que limita la red al
 origen del sitio. El [plan de publicación](docs/release.md) recoge el montaje
 en la web personal y las comprobaciones pendientes del despliegue real.
+
+## Publicación (0.10.0)
+
+Código abierto bajo MIT y compilación estática para el portfolio. El paquete
+incluye la licencia de LogLens, los avisos de terceros y un enlace al código
+fuente. El proyecto se mantiene en su propio repositorio, independiente de
+Astro y Vercel.

@@ -1,5 +1,63 @@
+diff --git a/astro.config.mjs b/astro.config.mjs
+index 7648c1d..2076a57 100644
+--- a/astro.config.mjs
++++ b/astro.config.mjs
+@@ -9,6 +9,20 @@ import legacyRoutes from './src/data/blog-legacy-routes.json';
+ 
+ // https://astro.build/config
+ export default defineConfig({
++  vite: {
++    plugins: [{
++      name: 'loglens-static-entry',
++      configureServer(server) {
++        server.middlewares.use((req, _res, next) => {
++          // Vite dev does not resolve directory indexes in public/.
++          if (req.url && /^\/loglens\/?(?:\?|$)/.test(req.url)) {
++            req.url = req.url.replace(/^\/loglens\/?(?=\?|$)/, '/loglens/index.html');
++          }
++          next();
++        });
++      },
++    }],
++  },
+   redirects: Object.fromEntries(legacyRoutes.filter(route => route.oldPath !== route.newPath)
+     .map(route => [route.oldPath, { status: 301, destination: route.newPath }])),
+   site: 'https://airanschez.tech', // Update with your actual domain
+diff --git a/e2e/projects.spec.ts b/e2e/projects.spec.ts
+index 9ad476b..04791f3 100644
+--- a/e2e/projects.spec.ts
++++ b/e2e/projects.spec.ts
+@@ -21,8 +21,26 @@ for (const { locale } of locales) {
+     await expect(video.locator('source')).toHaveAttribute('src', '/kinetic/project-showcase.mp4');
+     await page.locator('main a[href="/' + locale + '/projects/"]').first().click();
+     await expect(page).toHaveURL(new RegExp(`/${locale}/projects/`));
+-    await expect(page.locator('main article')).toHaveCount(1);
+-    await expect(page.locator('main article')).toContainText('JaponesApp');
++    await expect(page.locator('main .project-index')).toHaveCount(2);
++    await expect(page.locator('main .project-index').filter({ has: page.getByRole('heading', { name: 'JaponesApp', exact: true }) })).toHaveCount(1);
++  });
++
++  test(`${locale} opens LogLens in the portfolio language and analyzes locally`, async ({ page }) => {
++    await page.goto(`/${locale}/projects/`);
++    const card = page.locator('main .project-index').filter({ has: page.getByRole('heading', { name: 'LogLens', exact: true }) });
++    await expect(card).toHaveCount(1);
++    const wasm = page.waitForResponse(response => response.url().endsWith('.wasm'));
++    await card.locator('a.btn').click();
++    await expect(page).toHaveURL(new RegExp(`/loglens/\\?lang=${locale}$`));
++    await expect(page.locator('html')).toHaveAttribute('lang', locale);
++    expect((await wasm).headers()['content-type']).toContain('application/wasm');
++    await expect(page.locator('#file')).toBeEnabled();
++    await page.locator('#file').setInputFiles({
++      name: 'synthetic-release.log', mimeType: 'text/plain',
++      buffer: Buffer.from('2026-01-01T10:00:00Z ERROR [api] Synthetic release test'),
++    });
++    await expect(page.locator('#results')).toBeVisible();
++    await expect(page.locator('.diagnosis-stats dd')).toHaveText(['1', '1', '0', '0']);
+   });
+ 
+   test(`${locale} presents the actual project without a quiz`, async ({ page }) => {
 diff --git a/src/pages/[locale]/projects/index.astro b/src/pages/[locale]/projects/index.astro
-index 0209285..cc1a406 100644
+index 0209285..5f9ac88 100644
 --- a/src/pages/[locale]/projects/index.astro
 +++ b/src/pages/[locale]/projects/index.astro
 @@ -18,6 +18,11 @@ const pageCopy = {
@@ -14,12 +72,12 @@ index 0209285..cc1a406 100644
  ---
  
  <KineticLayout title={`${copy.projects} · Airán Sánchez`} description={copy.indexSummary} lang={lang}>
-@@ -55,6 +60,21 @@ const pageCopy = {
+@@ -55,6 +60,29 @@ const pageCopy = {
        ) : (
          <p class="empty-state">{copy.indexSummary}</p>
        )}
 +      <article class="project-index">
-+        <a class="project-index__media" href={`/loglens/?lang=${lang}`} aria-label={loglens.cta}>
++        <a class="project-index__media loglens-preview" href={`/loglens/?lang=${lang}`} aria-label={loglens.cta}>
 +          <img src="/loglens/social.png" alt={loglens.alt} width="1200" height="630" loading="lazy" />
 +        </a>
 +        <div class="project-index__copy">
@@ -36,11 +94,36 @@ index 0209285..cc1a406 100644
      </section>
    </main>
  </KineticLayout>
++
++<style>
++  .loglens-preview img {
++    height: auto;
++    max-height: none;
++    object-fit: contain;
++  }
++</style>
 diff --git a/vercel.json b/vercel.json
-index 28eca6d..c20e928 100644
+index 28eca6d..1f021ec 100644
 --- a/vercel.json
 +++ b/vercel.json
-@@ -33,6 +33,32 @@
+@@ -1,6 +1,16 @@
+ {
+   "buildCommand": "bun run build",
+   "framework": "astro",
++  "rewrites": [
++    {
++      "source": "/loglens",
++      "destination": "/loglens/index.html"
++    },
++    {
++      "source": "/loglens/",
++      "destination": "/loglens/index.html"
++    }
++  ],
+   "redirects": [
+     {
+       "source": "/",
+@@ -33,6 +43,32 @@
      }
    ],
    "headers": [

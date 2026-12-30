@@ -83,6 +83,10 @@ test('V0.9.9: metadatos, favicon, avisos y política de producción', async ({ p
   const notice = await page.request.get('./legal/NOTICE.txt')
   expect(await notice.text()).toContain('@tanstack/charts@1.7.2')
   expect(await notice.text()).toContain('Blood 0.0.26')
+  const license = await page.request.get('./legal/LICENSE.txt')
+  expect(await license.text()).toContain('Copyright (c) 2026 Airán Sánchez')
+  await expect(page.getByRole('link',{name:'GitHub · MIT'})).toHaveAttribute('href','https://github.com/AiranSchez/loglens')
+  await expect(page.getByRole('link',{name:'GitHub · MIT'})).toHaveAttribute('target','_blank')
 
   const escaped: string[] = []
   context.on('request', req => { if (req.url().startsWith('https://example.invalid/')) escaped.push(req.url()) })
