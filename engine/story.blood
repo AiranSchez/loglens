@@ -10,6 +10,10 @@ struct StoryRange {
     peakOrder: u8
     incident: Option<i64>
     incidentIndex: u64
+    recoveryIndex: u64
+    warnCount: u64
+    errorCount: u64
+    fatalCount: u64
 }
 
 fn chronological(a: GroupItem, b: GroupItem) -> std.Ordering {
@@ -44,6 +48,25 @@ fn compare_incident_range(a: StoryRange, b: StoryRange) -> std.Ordering {
     if a.line < b.line { .Less } else if a.line > b.line { .Greater } else { .Equal }
 }
 
+fn recovery_signal(item: GroupItem) -> bool {
+    if level_order(item.level) > 2 { return false }
+    let outcome = std.text.ascii_lower_str(item.signals.outcome)
+    if outcome == "failed" || outcome == "failure" || outcome == "error" || outcome == "timeout" || outcome == "rejected" || outcome == "cancelled" || outcome == "aborted" { return false }
+    if outcome == "recovered" || outcome == "resolved" || outcome == "success" || outcome == "succeeded" { return true }
+    let name = std.text.ascii_lower_str(item.signals.eventName)
+    for suffix in [".recovered", ".resolved", ".succeeded", ".success", "_recovered", "_resolved", "_succeeded", "_success"] {
+        let b = std.bytes.of_str(name)
+        let n = std.bytes.of_str(suffix).len()
+        if b.len() >= n && slice_text(b[b.len() - n..]) == suffix { return true }
+    }
+    name == "recovered" || name == "resolved" || name == "succeeded"
+}
+
+fn story_step(item: GroupItem) -> StoryStep {
+    StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone(),
+        trace: item.signals.trace.clone(), correlationField: item.signals.correlationField.clone(), correlationSource: item.signals.correlationSource.clone() }
+}
+
 fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Report) {
     items.sort_by(compare_story_key)
     let rows = items.view_of()
@@ -59,17 +82,41 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Repo
         let peak: u8 = 0
         let incident: Option<i64> = .None
         let incidentIndex = end
+        let recoveryIndex = end
+        let lastIncident: Option<i64> = .None
+        let undatedIncident = false
+        let warn_count: u64 = 0
+        let error_count: u64 = 0
+        let fatal_count: u64 = 0
+        let correlated = rows[start].signals.correlation != ""
         for i in start..end {
             let row = rows[i]
             if row.time is .Some(ns) { last = .Some(ns) }
             let order = level_order(row.level)
             let severity: u8 = if order == 6 { 3 } else if order >= 3 { order + 1 } else { order }
             peak = std.num.max(peak, severity)
-            if order >= 3 && order <= 5 && incidentIndex == end { incidentIndex = i; incident = row.time }
+            if order >= 3 && order <= 5 {
+                if order == 3 { warn_count = warn_count + 1 }
+                else if order == 4 { error_count = error_count + 1 }
+                else { fatal_count = fatal_count + 1 }
+                if incidentIndex == end { incidentIndex = i; incident = row.time }
+                lastIncident = row.time
+                if row.time is .None { undatedIncident = true }
+                recoveryIndex = end
+            } else if correlated && !undatedIncident && recoveryIndex == end && recovery_signal(row) {
+                if row.time is .Some(at) && lastIncident is .Some(failed_at) && at > failed_at { recoveryIndex = i }
+            }
             if row.signals.eventName != "" || (order >= 3 && order <= 5) { notable = true }
         }
-        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable, peakOrder: peak, incident, incidentIndex })
-        if peak >= 4 { report.storyIncidentCount = report.storyIncidentCount + 1 }
+        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable, peakOrder: peak, incident, incidentIndex, recoveryIndex, warnCount: warn_count, errorCount: error_count, fatalCount: fatal_count })
+        if peak >= 4 {
+            report.storyIncidentCount = report.storyIncidentCount + 1
+            if correlated && end - start > 1 {
+                report.storyCorrelatedIncidents = report.storyCorrelatedIncidents + 1
+                if recoveryIndex < end { report.storyRecoveredCount = report.storyRecoveredCount + 1 }
+            } else if correlated { report.storySingleIdIncidents = report.storySingleIdIncidents + 1 }
+            else { report.storyUnlinkedIncidents = report.storyUnlinkedIncidents + 1 }
+        }
         if notable { report.storyNotableCount = report.storyNotableCount + 1 }
         start = end
     }
@@ -87,19 +134,40 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Repo
     let offset = std.num.min(page * 20, visible_count)
     for range in ranges.view_of()[offset..std.num.min(offset + 20, visible_count)] {
         let steps = Vec.new<StoryStep>()
+        let services = Vec.new<str>()
+        let seen_services = Map.new<str, bool>()
+        let service_count: u64 = 0
+        let fields = Vec.new<str>()
+        let seen_fields = Map.new<str, bool>()
+        let long = range.end - range.start > 20
+        let middle_incident = long && range.incidentIndex >= range.start + 8 && range.incidentIndex < range.end - 10
+        let middle_recovery = long && range.recoveryIndex >= range.start + 8 && range.recoveryIndex < range.end - 10
+        let filler: u64 = 2 - (if middle_incident { 1u64 } else { 0u64 }) - (if middle_recovery { 1u64 } else { 0u64 })
         for i in range.start..range.end {
-            if range.end - range.start > 20 {
-                let middle_incident = range.incidentIndex >= range.start + 10 && range.incidentIndex < range.end - 10
-                let first_end = range.start + (if middle_incident { 9u64 } else { 10u64 })
-                if i >= first_end && i < range.end - 10 && !(middle_incident && i == range.incidentIndex) { continue }
-            }
             let item = rows[i]
-            steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone(), trace: item.signals.trace.clone() })
+            if seen_services.lookup(item.service) is .None {
+                seen_services.insert(item.service.clone(), true)
+                service_count = service_count + 1
+                if services.len() < 8 { services.push(item.service.clone()) }
+            }
+            let field = item.signals.correlationField
+            if field != "" && seen_fields.lookup(field) is .None {
+                seen_fields.insert(field.clone(), true)
+                fields.push(field.clone())
+            }
+            if long && i >= range.start + 8 && i < range.end - 10 && i != range.incidentIndex && i != range.recoveryIndex {
+                if filler == 0 { continue }
+                filler = filler - 1
+            }
+            steps.push(story_step(item))
         }
         report.story.push(StoryEntry {
             correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, peakLevel: ["TRACE", "DEBUG", "INFO", "UNKNOWN", "WARN", "ERROR", "FATAL"][range.peakOrder.to_u64()].clone(), incidentUtc: match range.incident { .Some(ns) => .Some(utc(ns)), .None => .None }, count: range.end - range.start,
             firstUtc: match range.first { .Some(ns) => .Some(utc(ns)), .None => .None },
             lastUtc: match range.last { .Some(ns) => .Some(utc(ns)), .None => .None },
+            serviceCount: service_count, services, correlationFields: fields,
+            warnCount: range.warnCount, errorCount: range.errorCount, fatalCount: range.fatalCount,
+            recovery: if range.recoveryIndex < range.end { .Some(story_step(rows[range.recoveryIndex])) } else { .None },
             steps,
         })
     }

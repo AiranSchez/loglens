@@ -6,7 +6,7 @@ const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n)
 const date = (utc: string | null) => utc?.replace('T',' ').replace('Z',' UTC') ?? t("Sin fecha", "No date")
 const clock = (utc: string | null) => utc?.slice(11,19) ?? t("Sin hora", "No time")
 const day = (utc: string | null) => utc?.slice(0,10) ?? t("Sin fecha", "No date")
-const headline = (step: StoryStep) => step.eventName ? (step.row.message.split(/\s+EventName\s*[=:]/i)[0].trim() || step.eventName) : step.row.message
+const headline = (step: StoryStep) => step.eventName || step.correlationField ? (step.row.message.split(/\s+(?:EventName|OperationId|GuidCode|CommGuid|RequestId|CorrelationId|TraceId|Outcome)\s*=/i)[0].trim() || step.row.message) : step.row.message
 const reviewReason = (): Record<string,string> => ({ missing_time:t("No hay fechas suficientes", "Insufficient timestamps"), failure_signal:t("Señal de fallo en el mensaje", "Failure signal in message"), unpaired:t("Inicio o fin sin pareja inequívoca", "Start or end without an unambiguous pair"), slow_pair:t("Tiempo inicio/fin fuera del margen", "Start/end duration outside threshold"), varying_state:t("Contenido cambiante o no verificable", "Changing or unverifiable content"), irregular_gap:t("Intervalos irregulares", "Irregular intervals") })
 
 interface StoryActions {
@@ -50,9 +50,10 @@ function rawDetail(actions: StoryActions): HTMLElement {
   return panel
 }
 
-function stepLine(step: StoryStep, actions: StoryActions): HTMLElement {
+function stepLine(step: StoryStep, actions: StoryActions, recovery = false): HTMLElement {
   const item = element('li')
   item.className = 'timeline-step'
+  if (recovery) item.dataset.recovery = 'true'
   const time = element('time',clock(step.row.timeUtc))
   if (step.row.timeUtc) time.dateTime = step.row.timeUtc
   time.title = date(step.row.timeUtc)
@@ -60,6 +61,15 @@ function stepLine(step: StoryStep, actions: StoryActions): HTMLElement {
   const title = element('strong', headline(step))
   title.dataset.level = step.row.level
   label.append(title,element('small',step.row.level + ' · ' + step.row.service + (step.outcome ? ' · ' + step.outcome : '')))
+  if (step.correlationField) {
+    const why = step.correlationSource === 'structured' ? t('Campo estructurado', 'Structured field') : t('Campo del mensaje', 'Message field')
+    label.append(element('small', step.correlationField + ' · ' + why + ' · ' + t('Línea ', 'Line ') + step.row.line))
+  }
+  if (recovery) {
+    const evidence = element('small', t('Evidencia de recuperación posterior', 'Evidence of later recovery'))
+    evidence.className = 'recovery-evidence'
+    label.append(evidence)
+  }
   const control = actions.detail?.line === step.row.line ? null : actions.open(step.row.line)
   item.append(time,label)
   if (control) {
@@ -102,13 +112,22 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   label.className = 'timeline-label'
   label.append(element('strong',title))
   if (entry.count > 1 && final !== title) label.append(element('small',final))
+  if (incidentView && entry.correlation) {
+    const counts = [entry.warnCount ? entry.warnCount + ' WARN' : '', entry.errorCount ? entry.errorCount + ' ERROR' : '', entry.fatalCount ? entry.fatalCount + ' FATAL' : ''].filter(Boolean).join(' · ')
+    label.append(element('small',fmt(entry.serviceCount) + t(' fuentes · ', ' sources · ') + counts))
+  }
   const meta = element('div')
   meta.className = 'timeline-meta'
   const level = element('span',entry.peakLevel)
   level.className = 'timeline-level'
   level.dataset.level = entry.peakLevel
   meta.append(level,element('small',fmt(entry.count) + (entry.count === 1 ? ' log' : ' logs')))
-  if (outcome) meta.append(element('small',outcome))
+  if (incidentView) {
+    const state = element('small', entry.recovery ? t('Recuperación registrada', 'Recovery recorded') : entry.correlation && entry.count > 1 ? t('Sin recuperación observada', 'No recovery observed') : entry.correlation ? t('ID sin pareja', 'ID without match') : t('Sin ID vinculado', 'No linked ID'))
+    state.className = 'episode-state'
+    state.dataset.recovered = String(Boolean(entry.recovery))
+    meta.append(state)
+  } else if (outcome) meta.append(element('small',outcome))
   const caret = element('span','›')
   caret.className = 'timeline-caret'
   caret.setAttribute('aria-hidden','true')
@@ -116,21 +135,45 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   box.append(trigger)
   const body = element('div')
   body.className = 'timeline-content'
-  if (entry.correlation && entry.count > 1) {
-    const caption = element('p',t("Registros vinculados por el mismo identificador explícito.", "Records linked by the same explicit identifier."))
-    caption.className = 'muted'
-    body.append(caption)
+  if (entry.correlation || incidentView) {
+    const proof = element('div')
+    proof.className = 'episode-proof'
+    if (entry.correlation) {
+      const id = entry.correlation.slice(entry.correlation.indexOf(':') + 1)
+      proof.append(element('strong', entry.count > 1 ? t('Por qué están vinculados', 'Why they are linked') : t('Identificador presente, sin otros registros coincidentes', 'Identifier present, no matching records')),
+        element('p', entry.correlationFields.join(' / ') + ': ' + id),
+        element('small', entry.count === 1 ? t('No se encontró otro registro con el mismo identificador en la selección.', 'No other record with the same identifier in the selection.') : entry.correlation.startsWith('operationuuid:')
+          ? t('Coincidencia exacta del UUID de operación; no por proximidad temporal.', 'Exact operation UUID match; not temporal proximity.')
+          : t('Mismo tipo y valor exacto de identificador. No por proximidad temporal.', 'Same identifier type and exact value. Not temporal proximity.')))
+      const names = entry.services.map(name => name === '(sin servicio)' ? t('Sin servicio identificado', 'Unidentified service') : name)
+      proof.append(element('p', t('Fuentes observadas: ', 'Observed sources: ') + names.join(' · ') +
+        (entry.serviceCount > names.length ? ' +' + (entry.serviceCount - names.length) : '')))
+      if (entry.firstUtc && entry.lastUtc) proof.append(element('small',date(entry.firstUtc) + ' → ' + date(entry.lastUtc)))
+      if (incidentView && entry.count > 1) {
+        if (entry.recovery) {
+          const recovery = entry.recovery
+          const line = element('p',t('Recuperación registrada en línea ', 'Recovery recorded on line ') + recovery.row.line + ' · ' + date(recovery.row.timeUtc))
+          line.className = 'recovery-evidence'
+          proof.append(line,element('small',recovery.outcome || recovery.eventName))
+        } else proof.append(element('p',t('No se ha observado una señal positiva explícita posterior a la última incidencia en esta selección.', 'No explicit positive signal after the last incident was observed in this selection.')))
+      }
+    } else {
+      proof.append(element('strong',t('Registro sin identificador vinculable', 'Record without a linkable identifier')),
+        element('p',t('No se asocia a otro grupo solo por cercanía temporal.', 'Not assigned to another group solely by temporal proximity.')))
+    }
+    body.append(proof)
   }
   const list = element('ol')
   list.className = 'timeline-steps'
-  for (const step of entry.steps) list.append(stepLine(step,actions))
+  for (const step of entry.steps) list.append(stepLine(step,actions,entry.recovery?.row.line === step.row.line))
   body.append(list)
-  if (entry.count > entry.steps.length) body.append(element('p',t("Se muestran hasta 20 registros, conservando la primera incidencia si existe. Abre el grupo completo para ver el resto.", "Up to 20 records are shown, preserving the first incident if present. Open the full group for the rest.")))
+  if (entry.count > entry.steps.length) body.append(element('p',t("Se muestran hasta 20 registros, conservando la primera incidencia y la evidencia de recuperación si existen. Abre el grupo completo para ver el resto.", "Up to 20 records are shown, preserving the first incident and recovery evidence when present. Open the full group for the rest.")))
   if (entry.correlation && entry.count > 1) body.append(actions.correlated(entry.steps[0].row.line))
   if (observedAt) {
-    const t = Date.parse(observedAt)
+    const observedMs = Date.parse(observedAt)
     const min = Date.parse("1677-09-21T00:12:43.146Z"), max = Date.parse("2262-04-11T23:47:16.854Z")
-    body.append(actions.context({fromUtc: t - 60000 < min ? "" : new Date(t - 60000).toISOString(), toUtc: t + 60000 > max ? "" : new Date(t + 60000).toISOString(), label:"Contexto del evento (todos los servicios y niveles)", allServices:true}))
+    body.append(element('small',t('El contexto temporal incluye registros cercanos; no demuestra que estén vinculados.', 'Time context includes nearby records; it does not prove a link.')))
+    body.append(actions.context({fromUtc: observedMs - 60000 < min ? "" : new Date(observedMs - 60000).toISOString(), toUtc: observedMs + 60000 > max ? "" : new Date(observedMs + 60000).toISOString(), label:"Contexto del evento (todos los servicios y niveles)", allServices:true}))
   }
   box.append(body)
   return box
@@ -209,6 +252,17 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
     section.append(title,tabs)
     const visibleCount = incidentView ? report.storyIncidentCount : report.storyCount
     if (incidentView) {
+      if (report.storyIncidentCount) {
+        const overview = element('div')
+        overview.className = 'correlation-summary'
+        for (const [value,label] of [[report.storyCorrelatedIncidents,t('Grupos vinculados','Linked groups')],[report.storyUnlinkedIncidents + report.storySingleIdIncidents,t('Registros sin vínculo','Unlinked records')],[report.storyRecoveredCount,t('Con recuperación registrada','Recovery recorded')]] as const) {
+          const item = element('div')
+          item.append(element('strong',fmt(value)),element('small',label))
+          overview.append(item)
+        }
+        section.append(overview)
+        if (report.storySingleIdIncidents || report.storyUnlinkedIncidents) section.append(element('small',fmt(report.storySingleIdIncidents) + t(' ID sin pareja · ', ' IDs without match · ') + fmt(report.storyUnlinkedIncidents) + t(' sin identificador', ' without identifier')))
+      }
       if (report.findings.length) {
         const overview = element('div')
         overview.className = 'incident-overview'
@@ -228,7 +282,7 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
         section.append(overview)
       }
       if (visibleCount) {
-        const hint = element('p',t("Solo grupos con errores, críticos o advertencias. Cada fila conserva los logs vinculados.", "Only groups with errors, critical records or warnings. Linked records are preserved in each row."))
+        const hint = element('p',t("Grupos con errores, críticos o advertencias. Los recuentos no equivalen a incidencias físicas independientes.", "Groups with errors, critical records or warnings. Counts do not represent independent physical incidents."))
         hint.className = 'muted'
         section.append(hint,stream(report.story,actions,true))
       } else section.append(element('p',t("No hay errores ni advertencias reconocidos en esta selección.", "No recognized errors or warnings in this selection.")))

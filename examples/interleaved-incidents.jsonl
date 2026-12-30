@@ -1,0 +1,7 @@
+{"timestamp":"2026-01-01T10:00:00Z","level":"INFO","service":"checkout","message":"Order accepted","OperationId":"A","EventName":"order.accepted"}
+{"timestamp":"2026-01-01T10:00:01Z","level":"WARN","service":"queue","message":"Queue delayed","OperationId":"A"}
+{"timestamp":"2026-01-01T10:00:02Z","level":"WARN","service":"worker","message":"Queue delayed","OperationId":"B"}
+{"timestamp":"2026-01-01T10:00:03Z","level":"ERROR","service":"worker","message":"Request timed out","OperationId":"A"}
+{"timestamp":"2026-01-01T10:00:04Z","level":"ERROR","service":"health","message":"Health check failed"}
+{"timestamp":"2026-01-01T10:00:05Z","level":"INFO","service":"checkout","message":"Order recovered","OperationId":"A","EventName":"order.recovered","Outcome":"recovered"}
+{"timestamp":"2026-01-01T10:00:06Z","level":"ERROR","service":"worker","message":"Request timed out","OperationId":"B"}

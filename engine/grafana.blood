@@ -6,7 +6,7 @@ fn starts_text(bytes: [u8], prefix: str) -> bool {
 }
 
 fn grafana_metadata(raw: [u8], line: u64, mut report: Report) -> bool {
-    if line == 1 && raw.len() <= 512 && ((starts_text(raw, "\"") && std.bytes.find(raw, 0, raw.len(), "lines shown") < raw.len()) || starts_text(raw, "Line limit:")) {
+    if line == 1 && raw.len() <= 512 && ((starts_text(raw, "\"") && (std.bytes.find(raw, 0, raw.len(), "lines shown") < raw.len() || std.bytes.find(raw, 0, raw.len(), "lines displayed") < raw.len())) || starts_text(raw, "Line limit:")) {
         report.coverage = .Some(std.text.from_utf8_slice(raw) ?? "")
         return true
     }

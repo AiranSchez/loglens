@@ -1,4 +1,4 @@
-# LogLens · 0.6.0
+# LogLens · 0.7.0
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -162,3 +162,19 @@ El encabezado de resultados muestra el tamaño exacto del fichero en bytes (con 
 - Los picos de volumen requieren al menos cinco intervalos con actividad y un recuento de al menos tres veces su mediana, con cinco registros adicionales. Las duraciones atípicas requieren al menos cinco grupos correlacionados comparables por servicio y patrones inicial/final, una duración observada de tres veces la mediana y un segundo adicional. Son señales para revisar, no diagnósticos ni tiempos SLA.
 - Los pasos con identificador de traza permiten abrir los registros de esa traza en el explorador, incluso si tienen otros identificadores de solicitud o servicio, dentro de los filtros aplicados.
 - Además del CSV Date/Time/Line se admite la exportación Grafana con labels/Time/Line/tsNs y el TXT con prefijo servicio/nivel. Se usa tsNs como UTC exacto y se recupera el nivel interior si el envoltorio es UNKNOWN.
+
+## Correlación y recuperación (0.7)
+
+La cronología distingue los grupos vinculados por un identificador explícito,
+los registros cuyo ID no tiene pareja y las incidencias sin ID. Muestra las
+fuentes, el periodo observado, los niveles y los registros que justifican cada
+grupo. No vincula registros solo por proximidad temporal. Los identificadores
+de distintos tipos se mantienen separados, excepto OperationId y GuidCode
+cuando contienen el mismo UUID completo.
+
+Una recuperación se señala únicamente si el grupo contiene evidencia explícita
+de éxito o recuperación posterior a su última advertencia o error, con fecha
+conocida. No prueba una causa raíz ni que el sistema entero se haya recuperado.
+Los recuentos se refieren a la selección actual; los originales siguen
+accesibles. Prueba [interleaved-incidents.jsonl](examples/interleaved-incidents.jsonl):
+dos operaciones intercaladas, una recuperación registrada y un error sin ID.

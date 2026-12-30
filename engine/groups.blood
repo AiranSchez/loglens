@@ -86,6 +86,11 @@ fn ranked_range(items: [GroupItem]) -> RankedGroup {
 }
 
 fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_mode: str) {
+    let incident_keys = Map.new<str, bool>()
+    for item in items.view_of() {
+        let order = level_order(item.level)
+        if order >= 3 && order <= 5 && item.signals.correlation != "" { incident_keys.insert(item.signals.correlation.clone(), true) }
+    }
     let pairs = route_pairs(items.view_of())
     let remaining = Vec.new<GroupItem>()
     items.sort_by(compare_key)
@@ -96,7 +101,10 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report, story_page: u64, story_
         let end = start + 1
         while end < slice.len() && compare_key(slice[start], slice[end]) == .Equal { end = end + 1 }
         let group = ranked_range(slice[start..end])
-        if routine(slice[start..end], group, pairs, mut report) {
+        let protected = for item in slice[start..end] {
+            if incident_keys.lookup(item.signals.correlation) is .Some(_) { break true }
+        } else { false }
+        if !protected && routine(slice[start..end], group, pairs, mut report) {
             ()
         } else {
             for item in slice[start..end] { remaining.push(item.clone()) }

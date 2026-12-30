@@ -2,6 +2,14 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.7.0 · 30 de diciembre de 2026
+
+- Correlación explícita por tipo e ID exactos, con equivalencia UUID completa entre OperationId y GuidCode; los IDs de otros tipos no se fusionan. Los registros sin pareja se distinguen de los grupos vinculados.
+- Evidencia de recuperación explícita posterior a la última incidencia del grupo; sin inferencia por cercanía temporal, ni de causa raíz. Se conservan los registros originales y sus fuentes.
+- 65 pruebas Blood en VM y nativo, check y lint correctos; 109 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 omitidas por diseño). Build WASM y TypeScript correcto.
+- Exportación real de Grafana comprobada localmente: 137 registros, 7 ERROR, 13 WARN, 6 grupos vinculados, 8 registros con ID sin pareja y ninguna recuperación explícita. Fichero sintético nuevo, probado a 360 y 1280 px. Sin datos reales versionados.
+
+
 ## V0.6.0 · 30 de diciembre de 2026
 
 - Adaptadores Blood para access/error de Nginx, Spring Boot, Log4j, Pino, Kubernetes CRI y Docker JSON; texto mixto con objetos JSON, salidas con timestamp, alias estructurados y ficheros rotados. Los registros desconocidos se conservan, los timestamps locales sin zona no se convierten por suposición y el nivel HTTP inferido se identifica explícitamente.

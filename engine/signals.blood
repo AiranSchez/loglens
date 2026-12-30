@@ -2,6 +2,8 @@ namespace loglens
 
 struct Signals {
     correlation: str = ""
+    correlationField: str = ""
+    correlationSource: str = ""
     trace: str = ""
     endpoint: str = ""
     eventName: str = ""
@@ -37,29 +39,163 @@ fn scope_field(doc: std.json.Value, aliases: [str]) -> str {
     ""
 }
 
-fn correlation_id(doc: std.json.Value) -> str {
-    for key in ["RequestId", "requestId", "request_id", "OperationId", "operationId", "operation_id", "CorrelationId", "correlationId", "correlation_id", "TransactionId", "transactionId", "CommandId", "commandId", "CommGuid", "LoadAttemptId"] {
-        let value = state_field(doc, [key.clone()])
-        if value != "" && value != "00000000-0000-0000-0000-000000000000" {
-            let name = std.text.ascii_lower_str(key)
-            let prefix = if name == "request_id" { "requestid" } else if name == "operation_id" { "operationid" } else if name == "correlation_id" { "correlationid" } else { name }
-            return "${prefix}:${value}"
-        }
+fn field_name(key: str) -> str {
+    match std.text.ascii_lower_str(key) {
+        "requestid" | "request_id" | "reqid" => "RequestId",
+        "operationid" | "operation_id" => "OperationId",
+        "guidcode" | "guid_code" => "GuidCode",
+        "correlationid" | "correlation_id" => "CorrelationId",
+        "transactionid" | "transaction_id" => "TransactionId",
+        "commguid" | "comm_guid" => "CommGuid",
+        "commandid" | "command_id" => "CommandId",
+        "loadattemptid" | "load_attempt_id" => "LoadAttemptId",
+        "traceid" | "trace_id" => "TraceId",
+        _ => "",
+    }
+}
+
+fn field_rank(field: str) -> u8 {
+    match field {
+        "RequestId" => 1, "OperationId" => 2, "GuidCode" => 3, "CorrelationId" => 4,
+        "TransactionId" => 5, "CommandId" => 6, "CommGuid" => 7, "LoadAttemptId" => 8, "TraceId" => 9, _ => 255,
+    }
+}
+
+fn valid_identifier(value: str) -> bool {
+    let b = std.bytes.of_str(value)
+    if b.len() == 0 || b.len() > 128 || value == "-" || std.text.ascii_lower_str(value) == "null" ||
+        value == "00000000-0000-0000-0000-000000000000" || value == "00000000000000000000000000000000" { return false }
+    for byte in b {
+        if !std.text.is_ascii_alnum(byte) && byte != '-' && byte != '_' && byte != '.' && byte != ':' { return false }
+    }
+    true
+}
+
+fn full_uuid(value: str) -> bool {
+    let b = std.bytes.of_str(value)
+    if b.len() != 36 { return false }
+    for i in 0u64..36u64 {
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b[i] != '-' { return false }
+        } else if !std.text.is_ascii_hexdigit(b[i]) { return false }
+    }
+    true
+}
+
+fn correlation_key(field: str, value: str) -> str {
+    if field == "" || !valid_identifier(value) { return "" }
+    // A full shared operation UUID is strong evidence, even when the two sides
+    // call it OperationId and GuidCode. Other ID types retain separate keys.
+    if (field == "OperationId" || field == "GuidCode") && full_uuid(value) {
+        return "operationuuid:${std.text.ascii_lower_str(value)}"
+    }
+    let prefix = if field == "TraceId" { "trace" } else { std.text.ascii_lower_str(field) }
+    "${prefix}:${value}"
+}
+
+fn structured_correlation(doc: std.json.Value) -> (str, str) {
+    for key in ["RequestId", "requestId", "request_id", "reqId", "OperationId", "operationId", "operation_id",
+        "GuidCode", "guidCode", "guid_code", "CorrelationId", "correlationId", "correlation_id", "TransactionId",
+        "transactionId", "transaction_id", "CommandId", "commandId", "command_id", "CommGuid", "commGuid", "comm_guid",
+        "LoadAttemptId", "loadAttemptId", "load_attempt_id"] {
+        let value = scope_field(doc, [key.clone()])
+        let field = field_name(key)
+        let correlation = correlation_key(field, value)
+        if correlation != "" { return (correlation, field) }
     }
     let trace = scope_field(doc, ["TraceId", "traceId", "trace_id", "traceID"])
-    if trace != "" { return "trace:${trace}" }
-    ""
+    let key = correlation_key("TraceId", trace)
+    if key == "" { ("", "") } else { (key, "TraceId") }
 }
 
 fn signals(doc: std.json.Value) -> Signals {
     let stable = if doc.get_view("State") is .Some(state) { std.json.encode(state) } else { "" }
+    let (correlation, field) = structured_correlation(doc)
+    let raw_trace = scope_field(doc, ["TraceId", "traceId", "trace_id", "traceID"])
     Signals {
-        correlation: correlation_id(doc),
-        trace: scope_field(doc, ["TraceId", "traceId", "trace_id", "traceID"]),
+        correlation: correlation.clone(), correlationField: field,
+        correlationSource: if correlation == "" { "" } else { "structured" },
+        trace: if valid_identifier(raw_trace) { raw_trace } else { "" },
         endpoint: state_field(doc, ["EndpointName", "endpoint", "route"]),
         eventName: state_field(doc, ["EventName", "eventName", "event_name", "event"]),
         outcome: state_field(doc, ["Outcome", "outcome", "Status", "status"]),
         safeState: stable != "" && std.text.len(stable) <= 512,
         stableState: if std.text.len(stable) <= 512 { stable } else { "" },
     }
+}
+
+fn bracket_event(message: str) -> str {
+    let bytes = std.bytes.of_str(message)
+    if bytes.len() < 4 || bytes[0] != '[' { return "" }
+    let close = std.bytes.find_byte(bytes, 1, bytes.len(), ']')
+    if close >= bytes.len() || close > 129 { return "" }
+    let underscore = false
+    for b in bytes[1..close] {
+        if b == '_' { underscore = true }
+        else if !std.text.is_ascii_upper(b) && !std.text.is_ascii_digit(b) { return "" }
+    }
+    if underscore { slice_text(bytes[1..close]) } else { "" }
+}
+
+fn message_signals(move existing: Signals, message: str) -> Signals {
+    if existing.eventName == "" { existing.eventName = bracket_event(message) }
+    let bytes = std.bytes.of_str(message)
+    if std.bytes.find_byte(bytes, 0, bytes.len(), '=') == bytes.len() { return existing }
+    let best_field = ""
+    let best_key = ""
+    let rank: u8 = 255
+    let ambiguous = false
+    let message_trace = ""
+    let trace_conflict = false
+    let i: u64 = 0
+    while i < bytes.len() {
+        if template_space(bytes[i]) { i = i + 1; continue }
+        if bytes[i] == '"' {
+            let end = quoted_end(bytes, i)
+            i = std.num.min(end + 1, bytes.len()); continue
+        }
+        let start = i
+        while i < bytes.len() && !template_space(bytes[i]) && bytes[i] != '=' { i = i + 1 }
+        if i == bytes.len() || bytes[i] != '=' { continue }
+        let key = slice_text(bytes[start..i])
+        i = i + 1
+        let value = ""
+        let complete = true
+        if i < bytes.len() && bytes[i] == '"' {
+            let end = quoted_end(bytes, i)
+            if end < bytes.len() && (end + 1 == bytes.len() || template_space(bytes[end + 1])) {
+                if parsed_json(bytes[i..end + 1]) is .Some(doc) { value = doc.as_str() ?? "" }
+            } else { complete = false }
+            i = std.num.min(end + 1, bytes.len())
+        } else {
+            let vstart = i
+            while i < bytes.len() && !template_space(bytes[i]) { i = i + 1 }
+            value = slice_text(bytes[vstart..i])
+        }
+        if !complete || std.text.len(value) > 128 { continue }
+        let field = field_name(key)
+        let candidate = correlation_key(field, value)
+        if candidate != "" {
+            let order = field_rank(field)
+            if order < rank { rank = order; best_key = candidate; best_field = field.clone(); ambiguous = false }
+            else if order == rank && candidate != best_key { ambiguous = true }
+            if field == "TraceId" {
+                if message_trace == "" { message_trace = value.clone() }
+                else if message_trace != value { trace_conflict = true }
+            }
+        } else {
+            match std.text.ascii_lower_str(key) {
+                "eventname" | "event_name" => if existing.eventName == "" { existing.eventName = value.clone() },
+                "outcome" | "status" => if existing.outcome == "" { existing.outcome = value.clone() },
+                _ => (),
+            }
+        }
+    }
+    if existing.trace == "" && !trace_conflict { existing.trace = message_trace }
+    if (existing.correlation == "" || (existing.correlationField == "TraceId" && best_field != "TraceId")) && best_key != "" && !ambiguous {
+        existing.correlation = best_key
+        existing.correlationField = best_field
+        existing.correlationSource = "message"
+    }
+    existing
 }

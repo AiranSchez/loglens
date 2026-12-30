@@ -29,6 +29,15 @@ Formato: Texto plano
 
 Periodo observado (UTC): 2026-01-01T10:01:05Z – 2026-01-01T10:01:45Z.
 
+## Correlación de incidencias
+
+- Grupos vinculados: 0
+- Registros con ID sin pareja: 0
+- Registros sin identificador: 2
+- Grupos con recuperación registrada: 0
+
+Recuentos de grupos, no incidentes físicos independientes. La recuperación se basa en una señal positiva explícita posterior a la última incidencia de la selección.
+
 Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.
 
 ## Niveles

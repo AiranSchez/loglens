@@ -18,8 +18,8 @@ export interface Group {
 export interface LogRow {
   line: number; timeUtc: string | null; level: string; service: string; message: string; truncated: boolean
 }
-export interface StoryStep { row: LogRow; eventName: string; outcome: string; trace: string }
-export interface StoryEntry { correlation: string; notable: boolean; peakLevel: string; incidentUtc: string | null; count: number; firstUtc: string | null; lastUtc: string | null; steps: StoryStep[] }
+export interface StoryStep { row: LogRow; eventName: string; outcome: string; trace: string; correlationField: string; correlationSource: "structured" | "message" | "" }
+export interface StoryEntry { correlation: string; notable: boolean; peakLevel: string; incidentUtc: string | null; count: number; firstUtc: string | null; lastUtc: string | null; serviceCount: number; services: string[]; correlationFields: string[]; warnCount: number; errorCount: number; fatalCount: number; recovery: StoryStep | null; steps: StoryStep[] }
 export interface RoutineReview { group: Group; reason: string }
 export interface RoutineGroup { group: Group; maxGapSeconds: number; maxLatencyMs: number }
 export interface Finding { group: Group; sample: string }
@@ -37,7 +37,7 @@ export interface Report {
   rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
   coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]; findingCount: number
   routineCount: number; routineGroupCount: number; routines: RoutineGroup[]; routineReviewCount: number; routineReviews: RoutineReview[]
-  storyCount: number; storyNotableCount: number; storyIncidentCount: number; storyScope: "all" | "incidents"; storyPage: number; story: StoryEntry[]
+  storyCount: number; storyNotableCount: number; storyIncidentCount: number; storyCorrelatedIncidents: number; storySingleIdIncidents: number; storyUnlinkedIncidents: number; storyRecoveredCount: number; storyScope: "all" | "incidents"; storyPage: number; story: StoryEntry[]
 }
 export interface DomainFailure extends Diagnosis {
   version: 1; ok: false; limit: string | null
@@ -140,17 +140,25 @@ export function parseResult(value: unknown, format: Format): Result {
       !((value.firstUtc === null && value.lastUtc === null) || (utc(value.firstUtc) && utc(value.lastUtc))) ||
       !uint(value.findingCount, groupCount) || !Array.isArray(value.findings) || value.findings.length > 150 || value.findings.length > value.findingCount || !value.findings.every(f =>
         record(f) && findingGroup(f.group) && text(f.sample, 512))) throw bad()
+  const step = (item: unknown): item is StoryStep => record(item) && row(item.row, 512) &&
+    text(item.eventName, 128) && text(item.outcome, 128) && text(item.trace, 128) &&
+    text(item.correlationField, 32) && ['', 'structured', 'message'].includes(String(item.correlationSource))
   if (!uint(value.routineCount, matched - incidents - value.levels[6].count) || !uint(value.routineGroupCount, groupCount) ||
       !Array.isArray(value.routines) || value.routines.length !== Math.min(50, value.routineGroupCount) ||
       !value.routines.every(r => record(r) && findingGroup(r.group) && uint(r.maxGapSeconds, 20_000_000_000) && uint(r.maxLatencyMs, 1000)) ||
       !uint(value.routineReviewCount, groupCount) || !Array.isArray(value.routineReviews) || value.routineReviews.length !== Math.min(20, value.routineReviewCount) ||
       !value.routineReviews.every(r => record(r) && findingGroup(r.group) && ["missing_time","failure_signal","unpaired","slow_pair","varying_state","irregular_gap"].includes(String(r.reason))) ||
-      !uint(value.storyCount, matched - value.routineCount) || !uint(value.storyNotableCount, value.storyCount) || !uint(value.storyIncidentCount, value.storyNotableCount) || (value.storyScope !== "all" && value.storyScope !== "incidents") || !uint(value.storyPage, 10000) ||
+      !uint(value.storyCount, matched - value.routineCount) || !uint(value.storyNotableCount, value.storyCount) || !uint(value.storyIncidentCount, value.storyNotableCount) || !uint(value.storyCorrelatedIncidents, value.storyIncidentCount) || !uint(value.storySingleIdIncidents, value.storyIncidentCount) || !uint(value.storyUnlinkedIncidents, value.storyIncidentCount) || value.storyCorrelatedIncidents + value.storySingleIdIncidents + value.storyUnlinkedIncidents !== value.storyIncidentCount || !uint(value.storyRecoveredCount, value.storyCorrelatedIncidents) || (value.storyScope !== "all" && value.storyScope !== "incidents") || !uint(value.storyPage, 10000) ||
       !Array.isArray(value.story) || value.story.length !== Math.max(0, Math.min(20, (value.storyScope === "incidents" ? value.storyIncidentCount : value.storyCount) - value.storyPage * 20)) ||
       !value.story.every(entry => record(entry) && text(entry.correlation, 160) && typeof entry.notable === "boolean" && level(entry.peakLevel) && (entry.incidentUtc === null || utc(entry.incidentUtc)) && uint(entry.count, matched, 1) &&
         (entry.firstUtc === null || utc(entry.firstUtc)) && (entry.lastUtc === null || utc(entry.lastUtc)) &&
-        Array.isArray(entry.steps) && entry.steps.length === Math.min(20, entry.count) &&
-        entry.steps.every(step => record(step) && row(step.row, 512) && text(step.eventName, 128) && text(step.outcome, 128) && text(step.trace, 128)))) throw bad()
+        uint(entry.serviceCount, Math.min(256, entry.count), 1) && Array.isArray(entry.services) &&
+        entry.services.length === Math.min(8, entry.serviceCount) && entry.services.every(name => text(name,128)) && new Set(entry.services).size === entry.services.length &&
+        Array.isArray(entry.correlationFields) && entry.correlationFields.length <= 10 && entry.correlationFields.every(field => text(field,32)) &&
+        uint(entry.warnCount, entry.count) && uint(entry.errorCount, entry.count) && uint(entry.fatalCount, entry.count) && entry.warnCount + entry.errorCount + entry.fatalCount <= entry.count &&
+        Array.isArray(entry.steps) && entry.steps.length === Math.min(20, entry.count) && entry.steps.every(step) &&
+        (entry.recovery === null || (entry.correlation !== '' && step(entry.recovery) && entry.recovery.row.timeUtc !== null &&
+          ['TRACE','DEBUG','INFO'].includes(entry.recovery.row.level) && entry.steps.some(s => s.row.line === (entry.recovery as StoryStep).row.line))))) throw bad()
   if (!uint(value.volumeMedian, matched) || !uint(value.volumePeakCount, value.timeline.length) || !Array.isArray(value.volumePeaks) || value.volumePeaks.length !== Math.min(5, value.volumePeakCount) ||
       !value.volumePeaks.every(b => record(b) && (value.timeline as Bucket[]).some(t => t.startUtc === b.startUtc && t.count === b.count && t.endUtc === b.endUtc)) ||
       !uint(value.durationReviewCount, value.storyCount) || !Array.isArray(value.durationReviews) || value.durationReviews.length !== Math.min(10, value.durationReviewCount) ||

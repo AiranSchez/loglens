@@ -94,7 +94,7 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
         }
         analysis.items.push(GroupItem {
             level: event.level.clone(), service: event.service.clone(), template: template_for(if event.pattern == "" { event.message } else { event.pattern }), message: event.message.clone(),
-            line: event.line, time: event.time, signals: event.signals.clone(),
+            line: event.line, time: event.time, signals: message_signals(event.signals.clone(), event.message),
         })
         let order = level_order(event.level)
         if event.time is .Some(ns) { analysis.dated.push(TimedLevel { time: ns, order }) }

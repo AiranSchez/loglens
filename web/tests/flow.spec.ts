@@ -539,3 +539,60 @@ test('V0.6: Pino en .log, CRI completo y fragmentos, Docker JSON', async ({page}
   await expect(page.locator('.original-row').filter({hasText:'Queue delayed'})).toContainText('worker')
   await expect(page.locator('.original-row').filter({hasText:'Ready'})).toContainText('docker-app')
 })
+
+test('V0.7: interleaved operations, one recovery, unlinked error and raw evidence', async ({page}) => {
+  await ready(page)
+  const fixture = await readFile(new URL('../../examples/interleaved-incidents.jsonl',import.meta.url),'utf8')
+  const rows = fixture.trim().split('\n')
+  for (const file of [
+    {name:'interleaved.jsonl',contents:fixture},
+    {name:'interleaved-grafana.txt',contents:'"7 lines displayed"\nTotal bytes processed: 1000\nCommon labels: {}\n\n'+rows.reverse().map(line=>{
+      const row=JSON.parse(line)
+      return Date.parse(row.timestamp)+'\t'+row.timestamp+'\t'+line
+    }).join('\n')},
+  ]) {
+    await choose(page,file)
+    await expect(page.locator('#status')).toContainText('7 coincidencias')
+    await expect(page.locator('.diagnosis-stats dd')).toHaveText(['7','3','2','1'])
+    await expect(page.locator('.correlation-summary strong')).toHaveText(['2','1','1'])
+    await expect(page.locator('#story > .event-timeline > .timeline-event')).toHaveCount(3)
+    const recovered = page.locator('.timeline-event').filter({has:page.locator('.episode-state[data-recovered="true"]')})
+    await expect(recovered).toHaveCount(1)
+    await recovered.locator('summary').first().click()
+    await expect(recovered.locator('.episode-proof')).toContainText('OperationId: A')
+    await expect(recovered.locator('.episode-proof')).toContainText('checkout · queue · worker')
+    await expect(recovered.locator('.timeline-step')).toHaveCount(4)
+    await recovered.locator('.timeline-step[data-recovery="true"]').getByRole('button',{name:'Ver original'}).click()
+    await expect(recovered.locator('.log-detail')).toContainText('Order recovered')
+    await recovered.locator('.timeline-raw summary').click()
+    await expect(recovered.locator('.timeline-raw pre').last()).toContainText('"OperationId":"A"')
+    await recovered.getByRole('button',{name:'Cerrar original'}).click()
+    await recovered.getByRole('button',{name:'Ver todos los registros correlacionados'}).click()
+    await expect(page.locator('.originals-toolbar')).toContainText('Registros 1–4 de 4')
+    await expect(page.locator('.original-table')).not.toContainText('Health check failed')
+    await page.getByRole('button',{name:'Cronología',exact:true}).click()
+    await expect(page.locator('.episode-state').filter({hasText:'Sin recuperación observada'})).toHaveCount(1)
+    await expect(page.locator('.episode-state').filter({hasText:'Sin ID vinculado'})).toHaveCount(1)
+  }
+})
+
+test('V0.7: exact OperationId/GuidCode UUID match, other ID types separate', async ({page}) => {
+  await ready(page)
+  const id='11111111-2222-4333-8444-555555555555'
+  await choose(page,{name:'cross-service.log',contents:[
+    '2026-01-01T10:00:00Z WARN [queue] Delayed GuidCode='+id,
+    '2026-01-01T10:00:01Z ERROR [api] Failed OperationId='+id,
+    '2026-01-01T10:00:02Z INFO [queue] [JOB_SUCCEEDED] GuidCode='+id,
+    '2026-01-01T10:00:03Z ERROR [device] CommGuid='+id,
+  ].join('\n')})
+  await expect(page.locator('#status')).toContainText('4 coincidencias')
+  await expect(page.locator('.correlation-summary strong')).toHaveText(['1','1','1'])
+  const group=page.locator('.timeline-event').filter({has:page.locator('[data-recovered="true"]')})
+  await group.locator('summary').first().click()
+  await expect(group.locator('.episode-proof')).toContainText('GuidCode / OperationId')
+  await expect(group.locator('.episode-proof')).toContainText('Coincidencia exacta del UUID de operación')
+  await expect(group.locator('.timeline-step')).toHaveCount(3)
+  await expect(page.locator('.episode-state').filter({hasText:'ID sin pareja'})).toHaveCount(1)
+  await page.setViewportSize({width:360,height:800})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})

@@ -71,7 +71,7 @@ struct Bucket {
 struct Diagnostic { code: str, line: Option<u64>, byteOffset: Option<u64> }
 
 @derive(std.Json)
-struct StoryStep { row: LogRow, eventName: str, outcome: str, trace: str }
+struct StoryStep { row: LogRow, eventName: str, outcome: str, trace: str, correlationField: str, correlationSource: str }
 
 @derive(std.Json)
 struct StoryEntry {
@@ -82,6 +82,13 @@ struct StoryEntry {
     count: u64
     firstUtc: Option<str>
     lastUtc: Option<str>
+    serviceCount: u64
+    services: Vec<str>
+    correlationFields: Vec<str>
+    warnCount: u64
+    errorCount: u64
+    fatalCount: u64
+    recovery: Option<StoryStep>
     steps: Vec<StoryStep>
 }
 
@@ -139,6 +146,10 @@ struct Report {
     storyCount: u64 = 0
     storyNotableCount: u64 = 0
     storyIncidentCount: u64 = 0
+    storyCorrelatedIncidents: u64 = 0
+    storySingleIdIncidents: u64 = 0
+    storyUnlinkedIncidents: u64 = 0
+    storyRecoveredCount: u64 = 0
     storyScope: str = "all"
     storyPage: u64 = 0
     story: Vec<StoryEntry> = Vec.new()

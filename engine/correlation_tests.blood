@@ -1,0 +1,116 @@
+namespace loglens
+
+fn episode_query() -> str {
+    r#"{"version":1,"format":"jsonl","level":"","service":"","contains":"","fromUtc":"","toUtc":"","storyMode":"incidents"}"#
+}
+
+fn interleaved(reverse: bool) -> str {
+    let rows = [
+        r#"{"timestamp":"2026-01-01T10:00:00Z","level":"INFO","service":"checkout","message":"Order accepted","OperationId":"A","EventName":"order.accepted"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:01Z","level":"WARN","service":"queue","message":"Queue delayed","OperationId":"A"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:02Z","level":"WARN","service":"worker","message":"Queue delayed","OperationId":"B"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:03Z","level":"ERROR","service":"worker","message":"Request timed out","OperationId":"A"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:04Z","level":"ERROR","service":"health","message":"Health check failed"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:05Z","level":"INFO","service":"checkout","message":"Order recovered","OperationId":"A","EventName":"order.recovered","Outcome":"recovered"}"#,
+        r#"{"timestamp":"2026-01-01T10:00:06Z","level":"ERROR","service":"worker","message":"Request timed out","OperationId":"B"}"#,
+    ]
+    let text = ""
+    for i in 0u64..7u64 {
+        let index = if reverse { 6 - i } else { i }
+        text.push(rows[index].clone()); text.push("\n")
+    }
+    text
+}
+
+test "Two interleaved operations remain separate; only explicit recovery is observed" {
+    for reverse in [false, true] {
+        let report = analyze(interleaved(reverse), episode_query())?
+        assert report.matched == 7
+        assert report.levels.get(2)?.count == 2
+        assert report.levels.get(3)?.count == 2
+        assert report.levels.get(4)?.count == 3
+        assert report.storyIncidentCount == 3
+        assert report.storyCorrelatedIncidents == 2
+        assert report.storyUnlinkedIncidents == 1
+        assert report.storyRecoveredCount == 1
+        let a = report.story.get(0)?
+        assert a.correlation == "operationid:A"
+        assert a.count == 4
+        assert a.serviceCount == 3
+        assert a.warnCount == 1
+        assert a.errorCount == 1
+        assert a.firstUtc == .Some("2026-01-01T10:00:00Z")
+        assert a.lastUtc == .Some("2026-01-01T10:00:05Z")
+        let .Some(recovery) = a.recovery else { std.test.fail_msg("missing recovery"); return }
+        assert recovery.row.message == "Order recovered"
+        let b = report.story.get(1)?
+        assert b.correlation == "operationid:B"
+        assert b.count == 2
+        assert b.recovery is .None
+        let c = report.story.get(2)?
+        assert c.correlation == ""
+        assert c.count == 1
+        assert c.recovery is .None
+    }
+}
+
+test "Explicit operation UUID matches across OperationId and GuidCode, not CommGuid or trace" {
+    let id = "11111111-2222-4333-8444-555555555555"
+    let logs = "2026-01-01T10:00:00Z WARN [queue] delayed GuidCode=${id}\n2026-01-01T10:00:01Z ERROR [api] failed OperationId=${id}\n2026-01-01T10:00:02Z INFO [queue] [JOB_SUCCEEDED] GuidCode=${id}\n2026-01-01T10:00:03Z ERROR [device] CommGuid=${id}\n2026-01-01T10:00:04Z ERROR [other] TraceId=${id}"
+    let report = analyze(logs, text_query())?
+    assert report.storyIncidentCount == 3
+    assert report.storyRecoveredCount == 1
+    let a = report.story.get(0)?
+    assert a.correlation == "operationuuid:${id}"
+    assert a.count == 3
+    assert a.correlationFields.len() == 2
+    assert a.steps.get(0)?.correlationField == "GuidCode"
+    assert a.steps.get(1)?.correlationSource == "message"
+    assert a.recovery is .Some(_)
+    let q = r#"{"version":1,"format":"text","level":"","service":"","contains":"","fromUtc":"","toUtc":"","groupLine":2,"groupByCorrelation":true}"#
+    assert analyze(logs,q)?.rowCount == 3
+}
+
+test "Positive evidence before last incident, equal timestamps or undated incidents is inconclusive" {
+    let lines = "2026-01-01T10:00:00Z ERROR [api] OperationId=A\n2026-01-01T10:00:01Z INFO [api] OperationId=A Outcome=recovered\n2026-01-01T10:00:02Z ERROR [api] OperationId=A\n2026-01-01T10:00:02Z INFO [api] OperationId=A Outcome=success\n2026-01-01T10:00:03Z INFO [api] OperationId=A EventName=job.completed\n2026-01-01T10:00:04Z ERROR [api] OperationId=B\n2026-01-01T10:00:05Z INFO [api] OperationId=B Outcome=recovered\nERROR [api] OperationId=B"
+    let report = analyze(lines, text_query())?
+    assert report.storyRecoveredCount == 0
+    assert report.storyCorrelatedIncidents == 2
+}
+
+test "Long operation preserves recovery and first incident in sampled steps" {
+    let logs = ""
+    for i in 0u64..40u64 {
+        let time = utc((time_ns("2026-01-01T10:00:00Z") ?? 0) + i.to_i64()*1000000000)
+        let level = if i == 16 { "ERROR" } else { "INFO" }
+        let suffix = if i == 21 { " Outcome=recovered" } else { "" }
+        logs.push("${time} ${level} [api] Step ${i} OperationId=long${suffix}\n")
+    }
+    let report = analyze(logs,text_query())?
+    let entry = report.story.get(0)?
+    assert entry.count == 40
+    assert entry.steps.len() == 20
+    assert entry.recovery is .Some(_)
+    let failure_seen = false
+    let recovery_seen = false
+    for step in entry.steps {
+        if step.row.level == "ERROR" { failure_seen = true }
+        if step.outcome == "recovered" { recovery_seen = true }
+    }
+    assert failure_seen && recovery_seen
+}
+
+test "Ambiguous repeated or quoted identifiers are not grouped" {
+    let report = analyze("ERROR [api] OperationId=A OperationId=B\nERROR [api] \"OperationId=A\"\nERROR [api] OperationId=A\nERROR [api] SpanId=A",text_query())?
+    assert report.storyUnlinkedIncidents == 3
+    assert report.storyCorrelatedIncidents == 0
+    assert report.storySingleIdIncidents == 1
+    assert report.storyIncidentCount == 4
+}
+
+test "Grafana lines displayed header is metadata, not a log" {
+    let logs = "\"2 lines displayed\"\nTotal bytes processed: 100\nCommon labels: {}\n\n\n1798621200000\t2026-12-30T09:00:00Z\tINFO [api] Ready\n1798621201000\t2026-12-30T09:00:01Z\tworker [ERROR] Failed"
+    let report = analyze(logs,text_query())?
+    assert report.accepted == 2
+    assert report.coverage == .Some("\"2 lines displayed\"")
+}
