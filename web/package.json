@@ -1,0 +1,22 @@
+{
+  "name": "loglens-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --strictPort",
+    "test": "playwright test",
+    "build:probe": "vite build --mode probe"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vite": "8.3.7"
+  }
+}

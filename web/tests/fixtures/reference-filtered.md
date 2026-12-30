@@ -1,0 +1,53 @@
+# LogLens · Informe
+
+Las plantillas y los filtros pueden contener texto sensible. Revisa el informe antes de compartirlo.
+
+Formato: Texto plano
+
+## Filtros aplicados
+
+- Nivel: ERROR
+- Servicio: api
+- Contiene: —
+- Desde UTC (incluido): —
+- Hasta UTC (excluido): —
+
+## Resumen
+
+- Aceptados: 6
+- Descartados: 0
+- Avisos: 0
+- Coincidencias: 2
+- Sin fecha entre las coincidencias: 0
+
+## Niveles
+
+| Nivel | Coincidencias |
+| --- | --- |
+| TRACE | 0 |
+| DEBUG | 0 |
+| INFO | 0 |
+| WARN | 0 |
+| ERROR | 2 |
+| FATAL | 0 |
+| UNKNOWN | 0 |
+
+## Servicios
+
+| Servicio | Coincidencias |
+| --- | --- |
+| api | 2 |
+| cola | 0 |
+| &#40;sin servicio&#41; | 0 |
+
+## Grupos · 1 de 1
+
+| Nivel | Servicio | Plantilla | Coincidencias | Línea | Primera UTC | Última UTC |
+| --- | --- | --- | --- | --- | --- | --- |
+| ERROR | api | Pedido &#60;n&#62; | 2 | 2 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:45Z |
+
+## Cronología UTC · intervalos de 1 min
+
+| Inicio UTC | Incidencias | WARN | ERROR | FATAL |
+| --- | --- | --- | --- | --- |
+| 2026-01-01T10:01:00Z | 2 | 0 | 2 | 0 |

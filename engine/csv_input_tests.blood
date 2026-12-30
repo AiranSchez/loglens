@@ -1,0 +1,44 @@
+namespace loglens
+
+fn csv_query() -> str {
+    r#"{"version":1,"format":"csv","level":"","service":"","contains":"","fromUtc":"","toUtc":""}"#
+}
+
+test "CSV reference yields the same accepted, level and date counts as text" {
+    let rows = "LEVEl,Message,APP,time,extra\r\nINFO,Inicio,api,2026-01-01T10:00:00Z,\r\nERROR,Pedido 123,api,2026-01-01T10:01:45Z,\r\nERR,Pedido 456,api,2026-01-01T11:01:05+01:00,\r\nWARNING,Reintento 東京 🚀,cola,2026-01-01T10:02:00Z,\r\nERROR,Falló envío,cola,,\r\n,Texto libre,,,"
+    let result = analyze(rows, csv_query())?
+    assert result.accepted == 6
+    assert result.rejected == 0
+    assert result.undated == 2
+    assert (result.levels.get(4)?).count == 3
+}
+
+test "CSV multilínea y comillas cuentan una vez y preservan la línea siguiente" {
+    let rows = "message,ts\n\"áñ, \"\"hola\"\"\n東京 🚀\",2026-01-01T10:00:00Z\nmal ancho\nBien,"
+    let report = analyze(rows, csv_query())?
+    assert report.accepted == 2
+    assert report.rejected == 1
+    let row = report.diagnostics.get(0)?
+    assert row.line == .Some(4)
+    assert row.code == "BAD_WIDTH"
+}
+
+test "Cabeceras ambiguas y sintaxis CSV estricta invalidan el archivo" {
+    assert domain_for("message,MSG\na,b", csv_query()) == "BAD_HEADER"
+    assert domain_for("message,x,X\na,b,c", csv_query()) == "BAD_HEADER"
+    assert domain_for("time,level\na,b", csv_query()) == "BAD_HEADER"
+    assert domain_for("message\n", csv_query()) == "EMPTY"
+    assert domain_for("message\n\" \"", csv_query()) == "NO_VALID_ROWS"
+    for rows in ["message\nno\"", "message\n\"a\"b", "message\n\"a"] {
+        assert domain_for(rows, csv_query()) == "BAD_CSV"
+    }
+}
+
+test "Posición CSV: error tras registro multilínea, con BOM" {
+    let file = "\u{feff}message\r\n\"uno\r\ndos\"\r\nmal\""
+    let result = try analyze(file, csv_query())
+    let .Err(error) = result else { std.test.fail_msg("expected BAD_CSV"); return }
+    assert error.code == "BAD_CSV"
+    assert error.line == .Some(4)
+    assert error.byteOffset == .Some(std.bytes.of_str(file).len() - 1)
+}

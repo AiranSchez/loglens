@@ -1,0 +1,15 @@
+.tools/
+engine/.blood/
+engine/tests/p0/.blood/
+engine/tests/p0/target/
+engine/target/
+web/node_modules/
+web/dist/
+web/src/generated/
+web/test-results/
+web/playwright-report/
+.DS_Store
+
+web/.probe-dist/
+
+hello/

@@ -1,0 +1,220 @@
+# Validación de LogLens
+
+Fecha: 2026-12-30 (Asia/Tokyo)
+
+## Estado actual: PASA P0a–P6 · MVP local, sin publicar
+
+### Reanudación · 2026-12-30 (JST)
+
+No se descargó ni verificó de nuevo el archivo de Blood. El ejecutable ya
+extraído devolvió `blood 0.0.26 (#26b18274, store vintage #33f2e756)` con
+código 0 sin tocar las protecciones de macOS. Se usaron LLVM/LLD 23.1.8,
+Node 24.20.0 y npm 11.19.0. El anfitrión fija Vite 8.3.7, TypeScript 6.0.3
+y Playwright 1.58.2.
+
+- **P0a — PASA.** `blood pkg fetch` verificó el lock de `csv` 0.1.0
+  (`refs/tags/v0.0.26`, commit `5e39bf1df33b6f948a10ad29dc8060682bf0233d`,
+  caps vacías). `npm ci` aceptó el lock sin actualizarlo. Se compiló con
+  `blood build loglens.query --target wasm32-unknown-unknown --emit cdylib -o ../web/src/generated/loglens.wasm`
+  desde `engine/`. La muestra final ocupó 163 978 bytes;
+  `WebAssembly.validate` devolvió `true`. Imports: ninguno. Exports:
+  `memory`, `blood_alloc`, `blood_free`, `loglens_query`,
+  `__wasm_call_ctors` y `__blood_last_trap_ptr`. Único símbolo de aplicación:
+  `loglens_query`. El Worker ejecuta los constructores una sola vez.
+- **P0b — PASA.** `blood test` y `blood test --engine native`: 3/3
+  cada uno, sin omisiones. `blood check` y `blood lint`: sin hallazgos.
+  Las firmas locales confirmaron `csv.Cursor.next_record` con
+  `OwnedRecord` y `strict_quotes`, `std.bytes.validate_utf8`,
+  `std.json.decode_value_bytes(bytes, 16)` y `std.time.parse_rfc3339` /
+  `format_rfc3339`. CSV con comas y comillas escapadas, JSON con sustitutos
+  Unicode y texto devolvieron el mismo Unicode y UTC. Vacío, UTF-8 truncado,
+  CSV sin cerrar y JSON roto se recuperaron sin contaminar la consulta
+  siguiente. El destino inicial de 8 bytes y sus centinelas quedaron
+  intactos; el reintento usó el tamaño exacto. Se observó crecimiento real y
+  el resultado siguió siendo correcto. Sin reservas temporales pendientes
+  tras consultas normales o recuperables; el fallo de asignación simulado
+  descartó la instancia sin volver a liberar sobre ella.
+- **P0c — PASA.** Desde `web/`, `npm run build` y `npm test`: 18/18
+  contra el build en `/loglens/` (6 Chromium, 6 Firefox, 6 WebKit);
+  `LOGLENS_TEST_DEV=1 npm test -- --project=chromium`: 6/6.
+  El fallo de carga visible se ensayó interceptando los bytes de WASM,
+  no el módulo JS de URL de Vite. Tras cancelar un lote iniciado en el
+  Worker se abrió otro archivo. Tras `ready` no se observaron solicitudes
+  durante las importaciones y consultas. En los tres navegadores, tras
+  10 calentamientos y 100 consultas con una entrada de 64 KiB, tanto
+  en consultas fijas como alternando tamaños, las últimas 20 mediciones
+  se mantuvieron en 21 páginas de 64 KiB (1 376 256 bytes). El arnés es
+  técnico y todavía no es la aplicación de producto.
+
+### Motor, interfaz y paquete final
+
+- **P1 — PASA.** Texto con BOM, CRLF, línea final sin salto, tabuladores y
+  posiciones físicas del caso de seis registros; prefijos reconocidos solo al
+  inicio, UTF-8 estricto y errores estables. Cuatro pruebas en VM y cuatro en
+  nativo al cerrar P1. El WASM real devolvió los seis aceptados y dos sin fecha
+  del oráculo, y recuperó vacío y UTF-8 truncado.
+- **P2 — PASA.** CSV con cabeceras reordenadas y alias, comillas estrictas,
+  registros multilínea, anchura irregular recuperable y posición del error
+  corregida por BOM. Ocho pruebas acumuladas en VM y nativo.
+- **P3 — PASA.** JSONL con última clave repetida y primer alias presente,
+  Unicode escapado, profundidad 16, tipos opcionales, fechas inválidas y
+  recuperación tras una línea rota. Doce pruebas acumuladas en VM y nativo.
+- **P4 — PASA.** Filtros, sumas, límites, plantillas, orden de grupos y
+  cronología UTC con división piso y borde recortado: 25 pruebas del motor
+  en cada ejecución (VM y nativo). El Worker comparó los tres formatos y
+  las consultas del oráculo con expectativas escritas a mano. Repetidos
+  los centinelas y reintentos de ABI con el motor completo. Con 10
+  calentamientos y 100 consultas de 64 KiB, fijas y alternas, las últimas
+  20 mediciones fueron de 23 páginas de 64 KiB (1 507 328 bytes) en los tres
+  navegadores, sin reservas temporales pendientes.
+- **P5 — PASA.** 18 pruebas contra el paquete de producto (6 por navegador):
+  apertura por teclado y arrastre, filtros combinables y cero resultados,
+  cambio de formato, limpieza y reemplazo, cancelación sin respuesta tardía,
+  tema del sistema y manual sin desbordamiento a 360/1280 px, y descarga
+  Markdown completa y filtrada comparada byte por byte. El Markdown y la
+  vista neutralizaron HTML, imágenes, enlaces y separadores sintéticos.
+- **P6 — PASA.** Reconstrucción desde los lockfiles, apartando ambos WASM
+  previos antes de compilar. Resultado final: **58 pruebas de navegador
+  pasaron** (20 Chromium 145.0.7632.6, 19 Firefox 146.0.1 y 19 WebKit 26.0;
+  0 fallos). Las otras dos son el benchmark, que solo aplica a Chromium
+  según el plan. En desarrollo se repitieron **8/8** pruebas de Worker en
+  Chromium. `blood check` y `blood lint` sin hallazgos en motor y arnés;
+  TypeScript estricto pasó. El WASM final es válido, sin imports y con las
+  cuatro exportaciones obligatorias. No se encontraron rutas absolutas ni
+  fixtures en los assets de producto.
+
+#### Reconstrucción y pruebas ejecutadas
+
+Las variables de entorno y rutas están en el [README](../README.md). Se
+usaron las versiones de P0. Desde la raíz se ejecutaron, por separado:
+
+```sh
+(cd engine && blood pkg fetch && blood test && blood test --engine native && blood check && blood lint &&
+  blood build loglens.query --target wasm32-unknown-unknown --emit cdylib -o ../web/src/generated/loglens.wasm)
+(cd engine/tests/p0 && blood pkg fetch && blood test && blood test --engine native && blood check && blood lint &&
+  blood build loglens.query --target wasm32-unknown-unknown --emit cdylib -o ../../../web/src/generated/probe.wasm)
+(cd web && npm ci --prefer-offline --fetch-retries=0 && npm run build && npm run build:probe &&
+  npm test -- --reporter=line,json)
+(cd web && LOGLENS_TEST_DEV=1 npm test -- --project=chromium tests/wasm.spec.ts tests/v1-wasm.spec.ts --reporter=line)
+```
+
+El arnés de P0 se conserva bajo `engine/tests/p0/` y `web/tests/harness/`;
+su binario se recompila por separado. Playwright levantó los previews
+durante las pruebas y los cerró después. Solo `web/dist/` es el producto.
+El resultado JSON local de la última ejecución está en
+`.tools/p6-clean.json`, excluido de distribución.
+
+#### Privacidad y rutas
+
+- En los tres navegadores se observaron página y Workers desde antes de
+  navegar, con Service Workers bloqueados. Solo se vieron GET de los
+  recursos estáticos permitidos. La importación de una sesión lista y las
+  consultas no añadieron solicitudes. Tampoco hubo sockets, peticiones
+  externas, POST ni marcadores del archivo, nombre o filtro en URL, red,
+  consola o almacenamiento. Se repitió la observación sin bloqueo.
+- Con el archivo ya abierto, se puso el contexto sin conexión y se
+  completaron consulta y descarga en los tres navegadores. En un ensayo
+  adicional, la lectura de un archivo inyectado por Playwright **después**
+  de activar el modo sin conexión falló en WebKit. Ese orden no está
+  validado; no se afirma que una sesión nueva pueda arrancar sin red.
+- Se verificaron recarga directa en `/loglens/`, MIME de WASM, 404 de
+  assets ausentes (sin fallback de HTML), arranque lento, error visible
+  por WASM ausente y reinicio. Un análisis retenido deliberadamente en el
+  arnés del navegador fue descartado al superar 10 s; la sesión siguiente
+  abrió otro archivo.
+- No se abrieron datos reales, no se publicó nada y no se modificó
+  `airanschez.com`. El hosting futuro y su configuración no se probaron.
+
+#### Rendimiento y tamaño
+
+Medición en Chromium de escritorio, desde transferencia de bytes hasta
+actualización de la vista y desde envío de la consulta hasta la vista. El
+conjunto de 1 MiB usa 10 000 filas, 10 servicios y 100 plantillas. Un ciclo
+de calentamiento y mediana de cinco ciclos, sin incluir la carga inicial
+de los recursos. Las páginas son el máximo lineal observado en el arnés
+con el mismo motor (no el RSS del navegador).
+
+| Muestra sintética | Abrir | Consultar | Pico lineal observado |
+|---|---:|---:|---:|
+| 1 MiB · 10 000 filas | 17,7 ms | 7,2 ms | 84 páginas (5,25 MiB) |
+| 2 MiB · 20 000 filas · 256 servicios · 20 000 plantillas | 38,1 ms | 17,0 ms | 257 páginas (16,06 MiB) |
+
+Sin desviación de los objetivos de 2 s / 1 s ni del límite de 10 s en
+estas muestras. Tamaños de producción medidos con gzip (nivel 9):
+**7 693 bytes JS** (incluido el Worker), **1 158 bytes CSS** y
+**85 716 bytes WASM** (**266 033 bytes** sin comprimir). Los avisos de
+Blood 0.0.26 están en `legal/blood/` dentro del paquete.
+
+## Histórico · P0a bloqueada inicialmente (obtención de herramientas)
+
+No se ha iniciado P1–P6. La regla de avance exige una ejecución real del motor Blood en un Worker de Chromium.
+
+### Entorno comprobado
+
+- Mac Apple Silicon (arm64), Darwin 25.5.0.
+- Node global v25.2.1; npm global 11.21.2.
+- Node 24 LTS ya disponible en `~/.nvm/versions/node/v24.20.0/bin/node`: v24.20.0.
+- Apple Clang disponible; `xcrun clang --print-targets | grep wasm` no mostró ningún destino wasm.
+- `blood` y `wasm-ld` no disponibles en PATH. No se hallaron binarios ni archivos Blood v0.0.26 en las rutas de herramientas y cachés inspeccionadas.
+- Chrome y Safari instalados; caché de Playwright con chromium-1208 y chromium_headless_shell-1208. No se han ejecutado pruebas de navegador.
+
+### Intento 1 — Terminal, descarga oficial
+
+Comando ejecutado:
+
+```sh
+curl -IL --connect-timeout 8 --max-time 15 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz
+```
+
+Resultado observado: `curl: (6) Could not resolve host: github.com`.
+
+Comprobación complementaria: el endpoint oficial de API `https://api.github.com/repos/anomalyco/blood/releases/tags/v0.0.26` devuelve igualmente `curl: (6) Could not resolve host: api.github.com`. Se inspeccionaron rutas locales y cachés para no depender de la red, sin hallar las herramientas necesarias.
+
+### Intento 2 — Navegador Chrome, descarga oficial de GitHub
+
+La página oficial https://github.com/anomalyco/blood/releases/tag/v0.0.26 se abrió correctamente. Release inmutable, tag v0.0.26, commit 5e39bf1df33b6f948a10ad29dc8060682bf0233d. El asset `blood-0.0.26-macos-arm64.tar.gz` (133 MB) mostraba SHA-256:
+
+```text
+d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+```
+
+Coincide con PLAN.md. Al pulsar el asset, Chrome redirigió a release-assets.githubusercontent.com y mostró:
+
+```text
+La página release-assets.githubusercontent.com está bloqueada.
+Chrome ha bloqueado esta página.
+ERR_BLOCKED_BY_CLIENT
+```
+
+No se obtuvo ni extrajo el archivo. No se alteraron configuraciones globales ni se desactivaron controles.
+
+### Esperado vs. observado
+
+- Esperado: obtener y verificar el archivo oficial, extraer Blood + std-store en herramientas aisladas, comprobar `blood --version` y disponer de Clang wasm32 + wasm-ld.
+- Observado: descarga bloqueada en ambas vías. Blood y linker no disponibles, por lo que no se pudo generar ni instanciar un módulo WASM.
+- ABI, UTF-8, CSV, JSONL, memoria, recuperación de errores y Worker: **NO EJECUTADO**. No hay artefacto WASM que ensayar.
+
+### Requisito y siguiente paso
+
+1. Obtener acceso autorizado a los assets oficiales desde la terminal o aportar el archivo oficial macOS ARM64 (y preferiblemente SHA256SUMS.txt) dentro de la carpeta del proyecto; verificar el hash antes de extraer.
+2. Disponer de LLVM/Clang wasm32 y wasm-ld aislados, o rutas a binarios ya instalados. No modificar el entorno global.
+3. Retomar P0a exactamente donde se detuvo: configurar la toolchain local, fijar Blood 0.0.26, crear biblioteca y arnés mínimo y compilar. Después ejecutar P0b y P0c en Chromium. Verificar Firefox y WebKit en P6.
+4. Continuar con P1 solo si se valida P0 en Chromium. No generar la interfaz mediante simulación ni motor alternativo.
+
+No hay MVP, build, URL local ni resultados de pruebas. No se han usado datos reales ni se ha publicado nada.
+
+### Revisión posterior del bloqueo
+
+Se comprobó el proyecto, Downloads y PATH después de los dos intentos. No ha aparecido el archivo oficial ni los binarios Blood/wasm-ld. No se repitió la descarga ni se inició una fase dependiente.
+
+Bloqueo reconfirmado: el archivo oficial y los binarios siguen ausentes. Objetivo detenido hasta un cambio externo autorizado; sin nuevos intentos ni avance a fases dependientes.
+
+## Actualización — el usuario aportó la toolchain (12:04 JST)
+
+- Archivo local: `~/Downloads/blood-0.0.26-macos-arm64.tar.gz`.
+- SHA-256 calculado y coincidente con la release oficial: `d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028`.
+- Extraído sin modificar configuración global en `.tools/blood-0.0.26/`, con `blood`, `std-store`, licencias y guías.
+- `file` identifica el ejecutable como Mach-O de 64 bits arm64. `codesign --verify --verbose=2` lo reconoce válido en disco (firma ad hoc).
+- `/opt/homebrew/opt/llvm/bin/clang` es Homebrew clang 23.1.8 con wasm32 y wasm64; `/opt/homebrew/opt/lld/bin/wasm-ld` es Homebrew LLD 23.1.8.
+- El primer intento de `.tools/blood-0.0.26/blood --version` terminó con código 137 (SIGKILL) sin salida. El ejecutable conserva `com.apple.quarantine`; no se ha eliminado ni desactivado ninguna protección. No se ha determinado la causa definitiva de SIGKILL.
+- Siguiente paso: comprobar la ejecución del binario en una terminal local autorizada, resolver cualquier aviso de macOS por los medios habituales y proseguir con P0a. No se ha validado aún la versión efectiva ni creado WASM.

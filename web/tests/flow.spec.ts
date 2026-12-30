@@ -1,0 +1,138 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Page } from '@playwright/test'
+import { reference, referenceNames } from './fixtures/reference'
+
+type Synthetic = { name: string; contents: string }
+
+async function ready(page: Page) {
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText('Motor listo. Selecciona un archivo.')
+}
+
+async function choose(page: Page, data: Synthetic) {
+  await page.getByLabel('Archivo de logs').setInputFiles({
+    name: data.name, mimeType: 'application/octet-stream', buffer: Buffer.from(data.contents),
+  })
+}
+
+async function drop(page: Page, files: Synthetic[]) {
+  // DataTransfer cannot be passed from the Node side as a plain object.
+  await page.evaluate(synthetic => {
+    const dt = new DataTransfer()
+    for (const { name, contents } of synthetic) dt.items.add(new File([contents], name))
+    const event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })
+    document.querySelector('#drop')!.dispatchEvent(event)
+  }, files)
+}
+
+async function download(page: Page) {
+  const [artifact] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar Markdown' }).click(),
+  ])
+  expect(artifact.suggestedFilename()).toBe('loglens.md')
+  return readFile(await artifact.path(), 'utf8')
+}
+
+test('Teclado: abrir texto, filtrar, descargar dos oráculos y restaurar', async ({ page }) => {
+  await ready(page)
+  const chooserEvent = page.waitForEvent('filechooser')
+  const input = page.getByLabel('Archivo de logs')
+  await input.focus()
+  await input.press('Space')
+  const chooser = await chooserEvent
+  await chooser.setFiles({
+    name: referenceNames.text, mimeType: 'text/plain', buffer: Buffer.from(reference.text),
+  })
+  await expect(page.getByRole('status')).toHaveText('Texto plano: 6 coincidencias · 0 descartes.')
+  expect(await download(page)).toBe(await readFile(new URL('./fixtures/reference-full.md', import.meta.url), 'utf8'))
+  await page.getByLabel('Nivel', { exact: true }).selectOption('ERROR')
+  await page.getByLabel('Servicio', { exact: true }).selectOption('api')
+  await expect(page.getByRole('button', { name: 'Descargar Markdown' })).toBeDisabled()
+  await page.getByLabel('Contiene').press('Enter')
+  await expect(page.getByRole('status')).toContainText('2 coincidencias')
+  expect(await download(page)).toBe(await readFile(new URL('./fixtures/reference-filtered.md', import.meta.url), 'utf8'))
+  await page.getByLabel('Contiene').fill('pedido')
+  await page.getByRole('button', { name: 'Aplicar filtros' }).press('Enter')
+  await expect(page.getByText('No hay coincidencias con estos filtros.')).toBeVisible()
+  await page.getByRole('button', { name: 'Restablecer filtros' }).press('Enter')
+  await expect(page.getByRole('status')).toContainText('6 coincidencias')
+})
+
+test('Arrastre CSV, reemplazo por JSONL y limpieza sin conservar el informe anterior', async ({ page }) => {
+  await ready(page)
+  await drop(page, [{ name: referenceNames.csv, contents: reference.csv }])
+  await expect(page.getByRole('status')).toHaveText('CSV: 6 coincidencias · 0 descartes.')
+  await expect(page.getByRole('cell', { name: 'Pedido <n>' })).toBeVisible()
+  await choose(page, { name: 'reemplazo.NDJSON', contents: '{"message":"archivo B"}' })
+  await expect(page.getByRole('status')).toHaveText('JSONL: 1 coincidencia · 0 descartes.')
+  await expect(page.getByRole('cell', { name: 'Pedido <n>' })).toHaveCount(0)
+  expect(await download(page)).not.toContain('Pedido')
+  await page.getByRole('button', { name: 'Limpiar' }).click()
+  await expect(page.getByRole('status')).toContainText('Vista limpia')
+  await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
+})
+
+test('Formatos explícitos, errores recuperables y filtros pendientes', async ({ page }) => {
+  await ready(page)
+  await choose(page, { name: 'registro.bin', contents: reference.csv })
+  await expect(page.getByRole('status')).toContainText('No se reconoce la extensión')
+  await page.getByLabel('Formato', { exact: true }).selectOption('csv')
+  await expect(page.getByRole('status')).toContainText('6 coincidencias')
+  await page.getByLabel('Desde UTC').fill('2026-01-01T10:00:00')
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await expect(page.getByRole('status')).toContainText('Filtros no válidos')
+  await expect(page.getByRole('button', { name: 'Descargar Markdown' })).toBeDisabled()
+  await page.getByLabel('Desde UTC').fill('2026-01-01T10:01:00Z')
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await expect(page.getByRole('status')).toContainText('3 coincidencias')
+})
+
+test('La vista y el Markdown neutralizan HTML, enlaces, tuberías y saltos', async ({ page }) => {
+  await ready(page)
+  await choose(page, { name: 'hostil.csv', contents:
+    'message\n"<img src=x> ![foto](https://ejemplo.invalid/img) | `x`\nsegunda"' })
+  await expect(page.getByRole('status')).toContainText('1 coincidencia')
+  await expect(page.locator('#report img, #report a')).toHaveCount(0)
+  const md = await download(page)
+  expect(md).not.toMatch(/<img|!\[|https:\/\//)
+  expect(md).toContain('&#60;img src&#61;x&#62;')
+  expect(md).toContain('&#124; &#96;x&#96; segunda')
+})
+
+test('Tema y tablas sin desbordamiento de página a 360 y 1280 px', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await ready(page)
+  await choose(page, { name: referenceNames.text, contents: reference.text })
+  await expect(page.getByRole('status')).toContainText('6 coincidencias')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.getByRole('button', { name: 'Modo oscuro' }).press('Enter')
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('Cancelar una lectura pendiente no deja que sus bytes reemplacen la siguiente carga', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () {
+      if (this.name !== 'pendiente.log') return read.call(this)
+      const synthetic = await read.call(this)
+      return new Promise(resolve => {
+        window.addEventListener('release-synthetic-read', () => resolve(synthetic), { once: true })
+      })
+    }
+  })
+  await ready(page)
+  await choose(page, { name: 'pendiente.log', contents: 'ERROR archivo pendiente' })
+  await expect(page.getByRole('status')).toHaveText('Leyendo archivo…')
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('status')).toContainText('Análisis cancelado')
+  await choose(page, { name: 'nuevo.log', contents: 'INFO archivo nuevo' })
+  await expect(page.getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('release-synthetic-read')))
+  await expect(page.getByRole('cell', { name: 'archivo pendiente' })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
+})

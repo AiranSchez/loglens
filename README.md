@@ -1,0 +1,108 @@
+# LogLens
+
+Analizador estático de logs en español. El archivo se lee localmente y el
+análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
+Worker del navegador. TypeScript valida el contrato, muestra el resultado y
+prepara la descarga Markdown; no interpreta los logs.
+
+## Ejecutar en local
+
+Se necesita Blood **0.0.26** con su `std-store`, Clang con destino wasm32,
+`wasm-ld` y Node **24 LTS**. Blood sigue en **pre-alpha**: no lo sustituyas
+por otra versión sin validar el motor y la ABI. En el Mac usado para validar,
+desde la raíz de LogLens:
+
+```sh
+export PATH="$PWD/.tools/blood-0.0.26:$HOME/.nvm/versions/node/v24.20.0/bin:$PATH"
+export BLOOD_CC=/opt/homebrew/opt/llvm/bin/clang
+export BLOOD_WASM_LD=/opt/homebrew/opt/lld/bin/wasm-ld
+mkdir -p web/src/generated
+
+(cd engine && blood pkg fetch && \
+  blood build loglens.query --target wasm32-unknown-unknown --emit cdylib \
+    -o ../web/src/generated/loglens.wasm)
+
+cd web
+npm ci
+npm run build
+npm run preview
+```
+
+Abre [http://127.0.0.1:4173/loglens/](http://127.0.0.1:4173/loglens/).
+Para desarrollo, `npm run dev` usa el puerto 5173. Si cambias el motor,
+vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
+
+## Formatos y límites
+
+- **CSV**: cabecera y coma como separador. Admite campos entre comillas,
+  comillas dobles escapadas y saltos dentro de campos.
+- **JSONL / NDJSON**: un objeto JSON por línea. La profundidad máxima es 16.
+- **TXT / LOG**: una línea por evento. Puedes anteponer fecha RFC 3339,
+  nivel y servicio entre corchetes; si no hay prefijo, se usa el texto.
+
+En CSV y JSONL, las claves reconocidas son `message/msg/line`,
+`timestamp/time/ts`, `level/severity` y `service/app/source`.
+La fecha y los demás metadatos son opcionales. Ejemplos artificiales:
+
+```text
+2026-01-01T11:01:05+01:00 ERROR [api] Pedido 456
+INFO [cola] Reintento 東京 🚀
+```
+
+```csv
+timestamp,level,service,message
+2026-01-01T10:01:05Z,ERROR,api,"Aviso, ""ejemplo"" 🚀"
+```
+
+```jsonl
+{"timestamp":"2026-01-01T10:01:05Z","level":"ERROR","service":"api","message":"Aviso sintético"}
+```
+
+Un archivo UTF-8 de hasta **2 MiB**, **20 000 registros** no vacíos,
+**64 KiB** por línea o campo CSV, **128 columnas**, y **256 servicios** con
+hasta **128 bytes** por nombre. La búsqueda es literal y distingue mayúsculas
+y acentos (hasta 256 bytes UTF-8). Las fechas se muestran en UTC; al filtrar
+por rango, el inicio se incluye y el final no. Los eventos sin fecha no
+coinciden con un rango temporal.
+
+## Privacidad y descarga
+
+El sitio solo solicita sus propios recursos estáticos al iniciar el motor de
+una sesión. No envía datos del archivo ni del filtro a servicios externos,
+no usa telemetría ni guarda datos en el almacenamiento del navegador. Limpiar,
+cancelar o elegir otro archivo descarta la sesión anterior; no se promete
+borrado físico de la memoria.
+
+El informe `loglens.md` es una descarga local solicitada explícitamente.
+Puede incluir texto sensible en filtros y plantillas; revísalo antes de
+compartirlo. LogLens no elimina ni modifica el archivo original.
+
+## Validar
+
+Desde la raíz, con el entorno anterior:
+
+```sh
+(cd engine && blood test && blood test --engine native && blood check && blood lint)
+(cd engine/tests/p0 && blood pkg fetch && blood test && blood test --engine native && \
+  blood build loglens.query --target wasm32-unknown-unknown --emit cdylib \
+    -o ../../../web/src/generated/probe.wasm)
+
+cd web
+npx playwright install chromium firefox webkit
+npm run build
+npm run build:probe
+npm test
+```
+
+Consulta [docs/validation.md](docs/validation.md) para resultados, entorno y
+desviaciones. Los datos sintéticos y el arnés de pruebas se ejecutan aparte
+y no forman parte de `web/dist/`.
+
+Si se aloja en el futuro, servir **solo** el contenido de `web/dist/` en
+`/loglens/`, con `application/wasm` para el binario y sin reescribir los
+assets ausentes a HTML. El preview es solo para validación local. No se ha
+desplegado ni modificado el sitio personal.
+
+**Licencia propuesta:** [MIT](LICENSE), con titularidad pendiente de
+confirmación antes de publicar. El compilador, el runtime y las dependencias
+conservan sus propios avisos y condiciones. Los [avisos incluidos con Blood 0.0.26](web/public/legal/blood/THIRD-PARTY-NOTICES.md) se conservan en el paquete.

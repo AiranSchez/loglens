@@ -1,0 +1,13 @@
+namespace loglens
+
+@export("loglens_query")
+pub fn query(file: [u8], request: [u8], mut dest: [u8]) -> i32 {
+    let payload = try { std.json.encode(analyze(file, request)?) } catch {
+        problem => std.json.encode(problem)
+    }
+    let bytes = std.bytes.of_str(payload)
+    if dest.len() >= bytes.len() {
+        for i in 0..bytes.len() { dest[i] = bytes[i] }
+    }
+    bytes.len().to_i32()
+}

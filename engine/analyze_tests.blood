@@ -1,0 +1,76 @@
+namespace loglens
+
+fn reference_text() -> str {
+    "2026-01-01T10:00:00Z INFO [api] Inicio\n2026-01-01T10:01:45Z ERROR [api] Pedido 123\n2026-01-01T11:01:05+01:00 ERR [api] Pedido 456\n2026-01-01T10:02:00Z WARNING [cola] Reintento 東京 🚀\nERROR [cola] Falló envío\nTexto libre"
+}
+
+fn filter_json(level: str, service: str, contains: str, from: str, to: str) -> str {
+    std.json.encode(Query {
+        version: 1, format: "text", level: level.clone(), service: service.clone(), contains: contains.clone(),
+        fromUtc: from.clone(), toUtc: to.clone(),
+    })
+}
+
+test "Filtros de referencia: AND, UTC semiabierto y búsqueda literal Unicode" {
+    let text = reference_text()
+    let level = analyze(text, filter_json("ERROR", "api", "", "", ""))?
+    assert level.matched == 2
+    assert level.undated == 0
+    assert (level.services.get(0)?).name == "api"
+    assert (level.services.get(1)?).count == 0
+    assert (level.services.get(2)?).count == 0
+    assert (analyze(text, filter_json("", "", "", "2026-01-01T10:01:00Z", "2026-01-01T10:02:00Z"))?).matched == 2
+    assert (analyze(text, filter_json("", "", "456", "", ""))?).matched == 1
+    let cola = analyze(text, filter_json("", "cola", "", "", ""))?
+    assert cola.matched == 2
+    assert cola.undated == 1
+    assert (analyze(text, filter_json("", "", "東京", "", ""))?).matched == 1
+    assert (analyze(text, filter_json("", "", "🚀", "", ""))?).matched == 1
+    assert (analyze(text, filter_json("", "", "pedido", "", ""))?).matched == 0
+    assert (analyze(text, text_query())?).matched == 6
+}
+
+test "Rangos sin zona, iguales o invertidos se rechazan" {
+    let end = "2026-01-01T10:00:00Z"
+    assert domain_for("ok", filter_json("", "", "", "2026-01-01T10:00:00", end)) == "BAD_QUERY"
+    assert domain_for("ok", filter_json("", "", "", end, end)) == "BAD_QUERY"
+    assert domain_for("ok", filter_json("", "", "", "2026-01-01T10:01:00Z", end)) == "BAD_QUERY"
+}
+
+test "Límites exactos: búsqueda, consulta, línea, archivo y registros" {
+    let base = text_query()
+    let padding = 4096 - std.text.len(base)
+    assert domain_for("texto", "${base}${std.text.repeat(" ", padding)}") == "OK"
+    assert domain_for("texto", "${base}${std.text.repeat(" ", padding + 1)}") == "LIMIT"
+    assert domain_for("texto", filter_json("", "", std.text.repeat("🚀", 64), "", "")) == "OK"
+    assert domain_for("texto", filter_json("", "", std.text.repeat("a", 257), "", "")) == "LIMIT"
+    assert domain_for(std.text.repeat("x", 65536), base) == "OK"
+    assert domain_for(std.text.repeat("x", 65537), base) == "LIMIT"
+    let line = "${std.text.repeat(" ", 65534)}x\n"
+    let file = std.text.repeat(line, 32)
+    assert domain_for(file, base) == "OK"
+    assert domain_for("${file}x", base) == "LIMIT"
+    assert domain_for(std.text.repeat("x\n", 20000), base) == "OK"
+    assert domain_for(std.text.repeat("x\n", 20001), base) == "LIMIT"
+}
+
+test "Límites exactos: servicio y número de servicios" {
+    let base = text_query()
+    assert domain_for("ERROR [${std.text.repeat("a", 128)}] x", base) == "OK"
+    assert domain_for("ERROR [${std.text.repeat("a", 129)}] x", base) == "LIMIT"
+    let s = ""
+    for i in 0u64..256u64 { s.push("ERROR [api${i}] x\n") }
+    assert domain_for(s, base) == "OK"
+    assert domain_for("${s}sin servicio", base) == "LIMIT"
+}
+
+test "Límites exactos: campo y anchura CSV" {
+    let base = csv_query()
+    assert domain_for("message\n${std.text.repeat("x", 65536)}", base) == "OK"
+    assert domain_for("message\n${std.text.repeat("x", 65537)}", base) == "LIMIT"
+    let cols = "message"
+    for i in 1u64..128u64 { cols.push(",col${i}") }
+    let values = std.text.repeat(",x", 127)
+    assert domain_for("${cols}\na${values}", base) == "OK"
+    assert domain_for("${cols},otra\na${values},x", base) == "LIMIT"
+}

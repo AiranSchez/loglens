@@ -1,0 +1,218 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { reference, referenceNames } from './fixtures/reference'
+import { harnessURL } from './urls'
+
+const readyText = 'Motor listo. Selecciona un archivo.'
+const asset = /^\/loglens\/assets\/[\w.-]+\.(?:js|css|wasm)$/
+
+async function upload(page: Page, contents: string | Buffer, name = 'sintético.log') {
+  await page.getByLabel('Archivo de logs').setInputFiles({
+    name, buffer: typeof contents === 'string' ? Buffer.from(contents) : contents,
+    mimeType: 'application/octet-stream',
+  })
+}
+
+for (const blocked of [true, false]) {
+  test(`Privacidad: ${blocked ? 'red vigilada y bloqueada, luego sin conexión' : 'red vigilada sin bloqueo'}`, async ({ page, context, baseURL }) => {
+    const marker = 'LOG_MARKER_829701_SINTETICO'
+    const requests: string[] = []
+    const unexpected: string[] = []
+    const consoleText: string[] = []
+    const origin = new URL(baseURL!).origin
+    function allowed(url: string, method: string, data: string | null) {
+      const parsed = new URL(url)
+      return parsed.origin === origin && !parsed.search && method === 'GET' && data === null &&
+        (parsed.pathname === '/loglens/' || asset.test(parsed.pathname))
+    }
+    context.on('request', request => {
+      const key = `${request.method()} ${request.url()} ${request.postData() ?? ''}`
+      requests.push(key)
+      if (!allowed(request.url(), request.method(), request.postData())) unexpected.push(key)
+    })
+    page.on('websocket', socket => unexpected.push(socket.url()))
+    page.on('console', message => consoleText.push(message.text()))
+    page.on('pageerror', error => unexpected.push(error.message))
+    if (blocked) {
+      await context.route('**/*', route => {
+        const request = route.request()
+        return allowed(request.url(), request.method(), request.postData()) ? route.continue() : route.abort()
+      })
+    }
+    await page.goto('./')
+    await expect(page.getByRole('status')).toHaveText(readyText)
+    expect(requests.some(line => line.includes('.wasm'))).toBeTruthy()
+    const initial = requests.length
+    await upload(page, `ERROR [api] mensaje ${marker}\nINFO [api] otro`, `${marker}.log`)
+    await expect(page.getByRole('status')).toContainText('2 coincidencias')
+    if (blocked) await context.setOffline(true)
+    await page.getByLabel('Contiene').fill(marker)
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+    await expect(page.getByRole('status')).toContainText('1 coincidencia')
+    const [file] = await Promise.all([
+      page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar Markdown' }).click(),
+    ])
+    const markdown = await readFile(await file.path(), 'utf8')
+    expect(markdown).toContain('MARKER')
+    expect(markdown).not.toContain(`${marker}.log`)
+    expect(requests.slice(initial)).toEqual([])
+    expect(unexpected).toEqual([])
+    expect([page.url(), ...requests, ...consoleText].join('\n')).not.toContain(marker)
+    expect(await context.cookies()).toEqual([])
+    expect(await page.evaluate(async () => ({
+      local: localStorage.length, session: sessionStorage.length,
+      databases: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).length : 0,
+      caches: (await caches.keys()).length,
+    }))).toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
+  })
+}
+
+test('Ruta de producción: arranque lento, WASM ausente, reinicio y recarga directa', async ({ page, context }) => {
+  const wasm = /\/loglens\/assets\/[\w.-]+\.wasm$/
+  let allow = false
+  await context.route(wasm, async route => {
+    await new Promise(resolve => setTimeout(resolve, 200))
+    if (!allow) await route.fulfill({ status: 404 })
+    else await route.continue()
+  })
+  await page.goto('./')
+  await expect(page.getByRole('status')).toContainText('No se pudo cargar el motor WASM')
+  expect(new URL(page.url()).pathname).toBe('/loglens/')
+  await expect(page.getByLabel('Archivo de logs')).toBeDisabled()
+  allow = true
+  await page.getByRole('button', { name: 'Reiniciar motor' }).click()
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await upload(page, reference.jsonl, referenceNames.jsonl)
+  await expect(page.getByRole('status')).toHaveText('JSONL: 6 coincidencias · 0 descartes.')
+  await page.reload()
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
+  const missing = await page.request.get('./assets/ausente.wasm')
+  expect(missing.status()).toBe(404)
+})
+
+test('Varios archivos y límites no presentan un resumen parcial', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    for (const name of ['uno.log', 'dos.log']) dt.items.add(new File(['sintético'], name))
+    document.querySelector('#drop')!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: dt }))
+  })
+  await expect(page.getByRole('status')).toHaveText('Selecciona un solo archivo.')
+  await upload(page, Buffer.alloc(2 * 1024 * 1024 + 1, 120))
+  await expect(page.getByRole('status')).toContainText('2 MiB')
+  await upload(page, 'ERROR cabecera\n' + 'x'.repeat(65537))
+  await expect(page.getByRole('status')).toContainText('64 KiB por línea')
+  await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
+  await upload(page, 'ERROR válido')
+  await expect(page.getByRole('status')).toContainText('1 coincidencia')
+})
+
+function sample(bytes: number, count: number, services: number, templates: number): string {
+  const size = Math.floor(bytes / count)
+  const remainder = bytes % count
+  return Array.from({ length: count }, (_, i) => {
+    const row = `2026-01-01T10:00:00Z ERROR [srv-${i % services}] Plantilla t${i % templates} peticion ${i + 100}`
+    return row.padEnd(size - 1 + Number(i < remainder)) + '\n'
+  }).join('')
+}
+
+interface Timing { type: 'open' | 'query'; ms: number }
+declare global {
+  interface Window { loglensTestTimings: Timing[] }
+}
+
+test('Chromium: latencia de vista y pico lineal en 1 MiB y en el límite', async ({ page, context, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'El objetivo de rendimiento está definido para Chromium de escritorio.')
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    window.loglensTestTimings = []
+    Worker.prototype.postMessage = function (data: { type?: string }) {
+      const type = data?.type
+      if (type === 'open' || type === 'query') {
+        const start = performance.now()
+        const status = document.querySelector('#status')!
+        const observer = new MutationObserver(() => {
+          if (!status.textContent?.includes(' coincidencia')) return
+          window.loglensTestTimings.push({ type, ms: performance.now() - start })
+          observer.disconnect()
+        })
+        observer.observe(status, { childList: true })
+      }
+      return Reflect.apply(post, this, arguments)
+    }
+  })
+
+  // ASCII en esta muestra para que la padding mida exactamente bytes UTF-8.
+  const small = sample(1048576, 10_000, 10, 100)
+  const large = sample(2097152, 20_000, 256, 20_000)
+  expect(Buffer.byteLength(small)).toBe(1048576)
+  expect(Buffer.byteLength(large)).toBe(2097152)
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  const apply = page.getByRole('button', { name: 'Aplicar filtros' })
+  const search = page.getByLabel('Contiene')
+  const state = page.getByRole('status')
+  for (let i = 0; i < 6; i++) {
+    await upload(page, small)
+    await expect(state).toContainText('10000 coincidencias', { timeout: 10_500 })
+    await search.fill('t42 ')
+    await apply.click()
+    await expect(state).toContainText('100 coincidencias', { timeout: 10_500 })
+  }
+  await upload(page, large)
+  await expect(state).toContainText('20000 coincidencias', { timeout: 10_500 })
+  await search.fill('t19842 ')
+  await apply.click()
+  await expect(state).toContainText('1 coincidencia', { timeout: 10_500 })
+
+  const timings = await page.evaluate(() => window.loglensTestTimings)
+  expect(timings).toHaveLength(14)
+  expect(Math.max(...timings.map(t => t.ms))).toBeLessThan(10_000)
+  const median = (type: Timing['type']) => timings.filter(t => t.type === type)
+    .slice(1, 6).map(t => t.ms).sort((a, b) => a - b)[2]
+
+  const harness = await context.newPage()
+  await harness.goto(harnessURL + '?engine=v1')
+  await expect(harness.getByRole('status')).toHaveText('Motor listo en Worker')
+  const peak: number[] = []
+  for (const contents of [small, large]) {
+    const report = await harness.evaluate(text => window.probe.run([new TextEncoder().encode(text).buffer], 'text'), contents)
+    expect(report.outstanding).toBe(0)
+    peak.push(Math.max(...report.pages))
+  }
+  info.annotations.push({
+    type: 'rendimiento',
+    description: JSON.stringify({ medianOpenMs: median('open'), medianQueryMs: median('query'),
+      largeOpenMs: timings[12].ms, largeQueryMs: timings[13].ms, pages: peak }),
+  })
+})
+
+test('El límite de 10 segundos descarta la sesión y permite volver a abrir', async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage
+    let firstOpen = true
+    Worker.prototype.postMessage = function (data: { type?: string }) {
+      if (firstOpen && data?.type === 'open') {
+        firstOpen = false
+        return
+      }
+      return Reflect.apply(send, this, arguments)
+    }
+  })
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await upload(page, 'ERROR petición retenida por la prueba')
+  await expect(page.getByRole('status')).toHaveText('Analizando archivo…')
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toBeEnabled()
+  await page.clock.fastForward(10_001)
+  await expect(page.getByRole('status')).toContainText('El análisis superó 10 segundos')
+  await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
+  await page.getByRole('button', { name: 'Reiniciar motor' }).click()
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await upload(page, 'INFO sesión nueva')
+  await expect(page.getByRole('cell', { name: 'sesión nueva' })).toBeVisible()
+})

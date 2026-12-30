@@ -1,0 +1,110 @@
+export const maxFile = 2 * 1024 * 1024
+export const levels = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL', 'UNKNOWN'] as const
+export type Format = 'csv' | 'jsonl' | 'text'
+export interface Filters {
+  level: string
+  service: string
+  contains: string
+  fromUtc: string
+  toUtc: string
+}
+export interface Query extends Filters { version: 1; format: Format }
+export interface Count { name: string; count: number }
+export interface Group {
+  level: string; service: string; template: string; truncated: boolean
+  count: number; sampleLine: number; firstUtc: string | null; lastUtc: string | null
+}
+export interface Bucket {
+  startUtc: string; clipped: boolean; count: number; warn: number; error: number; fatal: number
+}
+export interface Diagnosis { code: string; line: number | null; byteOffset: number | null }
+export interface Report {
+  version: 1; ok: true; format: Format
+  accepted: number; rejected: number; matched: number; undated: number
+  levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
+  timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
+}
+export interface DomainFailure extends Diagnosis {
+  version: 1; ok: false; limit: string | null
+}
+export type Result = Report | DomainFailure
+
+export interface Ids { version: 1; sessionId: number; requestId: number }
+export type Command = Ids & (
+  { type: 'init' | 'close' } |
+  { type: 'open'; bytes: ArrayBuffer; query: Query } |
+  { type: 'query'; query: Query }
+)
+export type Reply = Ids & (
+  { type: 'ready' } |
+  { type: 'result'; result: Result } |
+  { type: 'error'; error: 'load' | 'abi' | 'memory' }
+)
+
+const problems = new Set(['EMPTY', 'INVALID_UTF8', 'BAD_HEADER', 'BAD_CSV', 'NO_VALID_ROWS', 'BAD_QUERY', 'LIMIT'])
+const diagnostics = new Set(['BAD_WIDTH', 'EMPTY_MESSAGE', 'BAD_JSON', 'BAD_JSON_OBJECT', 'BAD_TIME', 'BAD_FIELD_TYPE'])
+const limits = new Set(['queryBytes', 'containsBytes', 'lineBytes', 'fileBytes', 'records', 'services',
+  'serviceBytes', 'fieldBytes', 'columns'])
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+const uint = (value: unknown, max = 20_000, min = 0): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+const position = (line: unknown, byteOffset: unknown) =>
+  (line === null || uint(line, maxFile + 1, 1)) && (byteOffset === null || uint(byteOffset, maxFile))
+const text = (value: unknown, limit: number): value is string =>
+  typeof value === 'string' && new TextEncoder().encode(value).byteLength <= limit
+const utc = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value)
+const level = (value: unknown) => typeof value === 'string' && (levels as readonly string[]).includes(value)
+const member = (set: Set<string>, value: unknown): value is string => typeof value === 'string' && set.has(value)
+export const isFormat = (value: string): value is Format => value === 'csv' || value === 'jsonl' || value === 'text'
+const sum = (counts: Count[]) => counts.reduce((total, { count }) => total + count, 0)
+
+export function parseResult(value: unknown, format: Format): Result {
+  const bad = () => new Error('Contrato WASM inválido')
+  if (!record(value) || value.version !== 1) throw bad()
+  if (value.ok === false) {
+    if (!member(problems, value.code) || !position(value.line, value.byteOffset) ||
+        (value.code === 'LIMIT' ? !member(limits, value.limit) : value.limit !== null)) throw bad()
+    return value as unknown as DomainFailure
+  }
+  const { accepted, rejected, matched, undated, groupCount, bucketMinutes, warningCount } = value
+  if (value.ok !== true || value.format !== format || !uint(accepted, 20_000, 1) || !uint(rejected) ||
+      accepted + rejected > 20_000 || !uint(matched, accepted) || !uint(undated, matched) ||
+      !uint(groupCount, matched) || (matched > 0 && groupCount === 0) ||
+      !uint(bucketMinutes, 20_000_000, 1) || (bucketMinutes & (bucketMinutes - 1)) !== 0 ||
+      !uint(warningCount, accepted * 3)) throw bad()
+
+  const counts = (items: unknown, max: number): items is Count[] =>
+    Array.isArray(items) && items.length <= max && items.every(item =>
+      record(item) && text(item.name, 128) && item.name !== '' && uint(item.count, matched))
+
+  if (!counts(value.levels, levels.length) || value.levels.length !== levels.length ||
+      value.levels.some(({ name }, i) => name !== levels[i]) || sum(value.levels) !== matched ||
+      !counts(value.services, 256) || value.services.length < 1 ||
+      new Set(value.services.map(({ name }) => name)).size !== value.services.length ||
+      sum(value.services) !== matched) throw bad()
+
+  if (!Array.isArray(value.groups) || value.groups.length !== Math.min(20, groupCount) ||
+      !value.groups.every(group => record(group) && level(group.level) &&
+        text(group.service, 128) && text(group.template, 240) && typeof group.truncated === 'boolean' &&
+        uint(group.count, matched, 1) && uint(group.sampleLine, maxFile + 1, 1) &&
+        ((group.firstUtc === null && group.lastUtc === null) || (utc(group.firstUtc) && utc(group.lastUtc)))) ||
+      sum(value.groups) > matched) throw bad()
+
+  if (!Array.isArray(value.timeline) || value.timeline.length > 120 ||
+      !value.timeline.every(bucket => record(bucket) && utc(bucket.startUtc) &&
+        typeof bucket.clipped === 'boolean' && uint(bucket.count, matched, 1) &&
+        uint(bucket.warn, matched) && uint(bucket.error, matched) && uint(bucket.fatal, matched) &&
+        bucket.warn + bucket.error + bucket.fatal === bucket.count)) throw bad()
+  const datedIncidents = sum(value.timeline)
+  const incidents = sum(value.levels.slice(3, 6))
+  if (datedIncidents > incidents || datedIncidents < incidents - undated ||
+      datedIncidents > matched - undated || (value.timeline.length === 0 && bucketMinutes !== 1)) throw bad()
+
+  if (!Array.isArray(value.diagnostics) || value.diagnostics.length > Math.min(10, warningCount + rejected) ||
+      !value.diagnostics.every(item => record(item) && member(diagnostics, item.code) &&
+        position(item.line, item.byteOffset))) throw bad()
+  return value as unknown as Report
+}

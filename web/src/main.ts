@@ -1,0 +1,422 @@
+import './styles.css'
+import { formatName, markdown } from './markdown'
+import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
+  type Query, type Reply, type Report } from './protocol'
+import { renderReport } from './render'
+
+function byId<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T
+}
+
+const file = byId<HTMLInputElement>('file')
+const format = byId<HTMLSelectElement>('format')
+const status = byId('status')
+const drop = byId('drop')
+const theme = byId<HTMLButtonElement>('theme')
+const filtersPanel = byId('filters-panel')
+const filters = byId<HTMLFormElement>('filters')
+const level = byId<HTMLSelectElement>('level')
+const service = byId<HTMLSelectElement>('service')
+const contains = byId<HTMLInputElement>('contains')
+const from = byId<HTMLInputElement>('from')
+const to = byId<HTMLInputElement>('to')
+const apply = byId<HTMLButtonElement>('apply')
+const resetFilters = byId<HTMLButtonElement>('reset-filters')
+const clear = byId<HTMLButtonElement>('clear')
+const cancel = byId<HTMLButtonElement>('cancel')
+const retry = byId<HTMLButtonElement>('retry')
+const download = byId<HTMLButtonElement>('download')
+const results = byId('results')
+const view = byId('report')
+const previousResult = byId('previous-result')
+
+interface Session {
+  worker: Worker
+  id: number
+  sequence: number
+  ready: boolean
+  reading: boolean
+  opened?: Format
+  pending?: number
+  query?: Query
+  timer: number
+}
+
+const levelName = (name: string) => name === 'UNKNOWN' ? 'Desconocido' : name
+const encoder = new TextEncoder()
+const unknownFormat = 'No se reconoce la extensión. Elige el formato para abrir el archivo.'
+let session: Session | undefined
+let lastSession = 0
+let source: File | undefined
+let report: Report | undefined
+let applied: Query | undefined
+let failed = false
+let downloadError = false
+let waitingFormat = false
+let downloadURL: string | undefined
+
+function announce(message: string, error = false): void {
+  status.textContent = message
+  status.toggleAttribute('data-error', error)
+}
+
+function selectOptions(select: HTMLSelectElement, items: readonly string[], label: (s: string) => string): void {
+  const old = select.value
+  select.replaceChildren(new Option('Todos', ''), ...items.map(name => new Option(label(name), name)))
+  if (items.includes(old)) select.value = old
+}
+selectOptions(level, levels, levelName)
+selectOptions(service, [], name => name)
+
+function queryFor(chosen: Format): Query {
+  return {
+    version: 1, format: chosen, level: level.value, service: service.value,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(),
+  }
+}
+
+function busy(): boolean {
+  return Boolean(session && (!session.ready || session.reading || session.pending !== undefined))
+}
+
+function filtersChanged(): boolean {
+  return applied === undefined || JSON.stringify(applied) !== JSON.stringify(queryFor(applied.format))
+}
+
+function updateControls(): void {
+  const working = busy()
+  file.disabled = !session?.ready
+  cancel.hidden = !working
+  clear.hidden = !source && !report
+  retry.hidden = session !== undefined
+  apply.disabled = working || !session?.opened
+  resetFilters.disabled = apply.disabled
+  const stale = working || failed || filtersChanged()
+  previousResult.hidden = !report || !stale
+  download.disabled = !report || stale || downloadError
+}
+
+function releaseDownload(): void {
+  if (!downloadURL) return
+  URL.revokeObjectURL(downloadURL)
+  downloadURL = undefined
+}
+
+function discard(keepAlive = false): void {
+  const current = session
+  const graceful = keepAlive && current?.ready && !current.reading && current.pending === undefined
+  session = undefined
+  if (current) {
+    clearTimeout(current.timer)
+    if (graceful) {
+      const message: Command = { version: 1, sessionId: current.id,
+        requestId: current.sequence + 1, type: 'close' }
+      current.worker.postMessage(message)
+      window.setTimeout(() => current.worker.terminate(), 250)
+    } else {
+      current.worker.terminate()
+    }
+  }
+  source = undefined
+  file.value = ''
+  waitingFormat = false
+  clearReport()
+}
+
+function clearReport(): void {
+  report = undefined
+  applied = undefined
+  failed = false
+  downloadError = false
+  filters.reset()
+  selectOptions(service, [], name => name)
+  filtersPanel.hidden = true
+  results.hidden = true
+  view.replaceChildren()
+  releaseDownload()
+}
+
+function fatal(message: string): void {
+  discard()
+  announce(message, true)
+  updateControls()
+}
+
+function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor listo. Selecciona un archivo.', readyError = false): void {
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' })
+  } catch {
+    fatal('No se pudo iniciar el Worker. Reinicia el motor para intentarlo de nuevo.')
+    return
+  }
+  const current: Session = {
+    worker, id: ++lastSession, sequence: 0, timer: 0, ready: false, reading: false,
+  }
+  session = current
+  worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+    if (session !== current || data.version !== 1 || data.sessionId !== current.id) return
+    if (!current.ready) {
+      if (data.requestId !== 0) return
+      clearTimeout(current.timer)
+      if (data.type !== 'ready') {
+        fatal('No se pudo cargar el motor WASM. Reinicia el motor para intentarlo de nuevo.')
+        return
+      }
+      current.ready = true
+      announce(waitingFormat ? unknownFormat : readyMessage, waitingFormat || readyError)
+      if (queued) {
+        const next = queued
+        queued = undefined
+        void open(current, next.file, next.format)
+      }
+      updateControls()
+      return
+    }
+    if (data.requestId !== current.pending) return
+    clearTimeout(current.timer)
+    current.pending = undefined
+    if (data.type === 'error') {
+      fatal(data.error === 'memory' ? 'El motor se quedó sin memoria. Reinícialo para intentarlo de nuevo.'
+        : 'El motor falló al analizar el archivo. Reinícialo para intentarlo de nuevo.')
+      return
+    }
+    if (data.type !== 'result' || current.query === undefined) return
+    const dataResult = data.result
+    failed = !dataResult.ok
+    downloadError = false
+    if (dataResult.ok) {
+      report = dataResult
+      applied = current.query
+      selectOptions(service, report.services.map(item => item.name), name => name)
+      filtersPanel.hidden = false
+      results.hidden = false
+      renderReport(view, report)
+      const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
+      const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
+      announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)
+    } else {
+      announce(explain(dataResult), true)
+    }
+    updateControls()
+  }
+  worker.onerror = () => {
+    if (session === current) fatal('No se pudo iniciar el Worker. Reinicia el motor para intentarlo de nuevo.')
+  }
+  current.timer = window.setTimeout(() => {
+    if (session === current && !current.ready) fatal('El motor tardó demasiado en iniciarse. Puedes reiniciarlo.')
+  }, 10_000)
+  worker.postMessage({ version: 1, sessionId: current.id, requestId: 0, type: 'init' } satisfies Command)
+  announce('Iniciando motor…')
+  updateControls()
+}
+
+function send(current: Session, query: Query, bytes?: ArrayBuffer): void {
+  if (session !== current || current.pending !== undefined) return
+  const requestId = ++current.sequence
+  current.pending = requestId
+  current.query = query
+  const ids = { version: 1 as const, sessionId: current.id, requestId }
+  const command: Command = bytes === undefined ? { ...ids, type: 'query', query }
+    : { ...ids, type: 'open', query, bytes }
+  current.timer = window.setTimeout(() => {
+    if (session === current && current.pending === requestId) {
+      fatal('El análisis superó 10 segundos. Reinicia el motor para intentarlo de nuevo.')
+    }
+  }, 10_000)
+  announce(bytes === undefined ? 'Aplicando filtros…' : 'Analizando archivo…')
+  current.worker.postMessage(command, bytes === undefined ? [] : [bytes])
+  updateControls()
+}
+
+function detect(name: string): Format | undefined {
+  const dot = name.lastIndexOf('.')
+  if (dot < 1) return undefined
+  const extension = name.slice(dot + 1).toLowerCase()
+  if (extension === 'csv') return 'csv'
+  if (extension === 'jsonl' || extension === 'ndjson') return 'jsonl'
+  if (extension === 'txt' || extension === 'log') return 'text'
+  return undefined
+}
+
+function choose(files: File[]): void {
+  if (files.length !== 1) {
+    if (files.length > 1) rejectSelection('Selecciona un solo archivo.')
+    return
+  }
+  const next = files[0]
+  if (next.size > maxFile) {
+    rejectSelection('El archivo supera el máximo de 2 MiB.')
+    return
+  }
+  const explicit = format.value
+  const chosen = isFormat(explicit) ? explicit : detect(next.name)
+  const current = session
+  if (!current?.ready && !current?.reading) return
+  if (!chosen) {
+    if (current?.opened || current?.reading) {
+      discard(true)
+      boot()
+    }
+    clearReport()
+    source = next
+    waitingFormat = true
+    announce(unknownFormat, true)
+    updateControls()
+    return
+  }
+  if (current?.opened || current?.reading) {
+    discard(true)
+    boot({ file: next, format: chosen })
+  } else if (current?.ready) {
+    void open(current, next, chosen)
+  }
+}
+
+function rejectSelection(message: string): void {
+  if (source || report || busy()) {
+    discard(true)
+    boot(undefined, message, true)
+  } else {
+    announce(message, true)
+    updateControls()
+  }
+}
+
+async function open(current: Session, data: File, chosen: Format): Promise<void> {
+  clearReport()
+  source = data
+  waitingFormat = false
+  current.reading = true
+  announce('Leyendo archivo…')
+  updateControls()
+  try {
+    const bytes = await data.arrayBuffer()
+    if (session !== current) return
+    current.reading = false
+    current.opened = chosen
+    send(current, queryFor(chosen), bytes)
+  } catch {
+    if (session === current) fatal('No se pudo leer el archivo. Comprueba el acceso o selecciona otro.')
+  }
+}
+
+const errorLabels: Record<string, string> = {
+  EMPTY: 'El archivo no contiene registros.',
+  INVALID_UTF8: 'El archivo no está codificado en UTF-8.',
+  BAD_HEADER: 'Cabecera CSV inválida: revisa que haya una columna de mensaje y ningún nombre o alias repetido.',
+  BAD_CSV: 'Sintaxis CSV inválida: revisa las comillas.',
+  NO_VALID_ROWS: 'El archivo contiene registros, pero ninguno es válido.',
+  BAD_QUERY: 'Filtros no válidos. Usa fechas con zona y un inicio anterior al final.',
+}
+const limitLabels: Record<string, string> = {
+  queryBytes: '4 KiB por consulta', containsBytes: '256 bytes de búsqueda',
+  lineBytes: '64 KiB por línea', fileBytes: '2 MiB por archivo', records: '20 000 registros',
+  services: '256 servicios', serviceBytes: '128 bytes por servicio',
+  fieldBytes: '64 KiB por campo CSV', columns: '128 columnas',
+}
+
+function explain(problem: DomainFailure): string {
+  const message = problem.code === 'LIMIT'
+    ? `Se superó el límite de ${limitLabels[problem.limit ?? ''] ?? 'entrada'}.`
+    : errorLabels[problem.code] ?? 'No se pudo analizar el archivo.'
+  return problem.line === null ? message : `${message} Línea ${problem.line}.`
+}
+
+file.addEventListener('change', () => {
+  const files = Array.from(file.files ?? [])
+  file.value = ''
+  choose(files)
+})
+format.addEventListener('change', () => {
+  if (source && (waitingFormat || session?.opened) && session?.ready) choose([source])
+})
+for (const event of ['dragenter', 'dragover']) {
+  drop.addEventListener(event, e => {
+    e.preventDefault()
+    drop.setAttribute('data-active', '')
+  })
+}
+drop.addEventListener('dragleave', e => {
+  if (!(e.relatedTarget instanceof Node) || !drop.contains(e.relatedTarget)) drop.removeAttribute('data-active')
+})
+drop.addEventListener('drop', e => {
+  e.preventDefault()
+  drop.removeAttribute('data-active')
+  if (e.dataTransfer?.items && Array.from(e.dataTransfer.items).some(item =>
+    item.webkitGetAsEntry?.()?.isDirectory)) {
+    rejectSelection('Selecciona un archivo, no una carpeta.')
+    return
+  }
+  choose(Array.from(e.dataTransfer?.files ?? []))
+})
+
+function applyFilters(): void {
+  const current = session
+  if (!current?.opened || !report || busy()) return
+  const query = queryFor(current.opened)
+  if (encoder.encode(query.contains).length > 256) {
+    failed = true
+    announce('La búsqueda admite hasta 256 bytes UTF-8.', true)
+    updateControls()
+    return
+  }
+  send(current, query)
+}
+filters.addEventListener('submit', e => {
+  e.preventDefault()
+  applyFilters()
+})
+filters.addEventListener('input', () => {
+  if (report && !busy() && filtersChanged()) announce('Filtros sin aplicar.')
+  updateControls()
+})
+resetFilters.addEventListener('click', () => {
+  filters.reset()
+  applyFilters()
+})
+
+function reset(message: string, graceful: boolean): void {
+  discard(graceful)
+  boot(undefined, message)
+}
+clear.addEventListener('click', () => reset('Vista limpia. Selecciona un archivo.', true))
+cancel.addEventListener('click', () => reset('Análisis cancelado. Selecciona otro archivo.', false))
+retry.addEventListener('click', () => reset('Motor listo. Selecciona un archivo.', false))
+
+download.addEventListener('click', () => {
+  if (download.disabled || !report || !applied) return
+  releaseDownload()
+  try {
+    const url = URL.createObjectURL(new Blob([markdown(report, applied)], { type: 'text/markdown;charset=utf-8' }))
+    downloadURL = url
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'loglens.md'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => { if (downloadURL === url) releaseDownload() }, 1000)
+  } catch {
+    downloadError = true
+    releaseDownload()
+    announce('No se pudo preparar la descarga.', true)
+    updateControls()
+  }
+})
+
+const prefersDark = matchMedia('(prefers-color-scheme: dark)')
+let themeOverride: boolean | undefined
+function paintTheme(): void {
+  const dark = themeOverride ?? prefersDark.matches
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  theme.setAttribute('aria-pressed', String(dark))
+}
+theme.addEventListener('click', () => {
+  themeOverride = document.documentElement.dataset.theme !== 'dark'
+  paintTheme()
+})
+prefersDark.addEventListener('change', paintTheme)
+window.addEventListener('pagehide', releaseDownload)
+paintTheme()
+boot()

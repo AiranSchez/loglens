@@ -1,0 +1,67 @@
+namespace loglens
+
+fn horizontal(byte: u8) -> bool { byte == ' ' || byte == '\t' }
+
+fn skip_space(bytes: [u8], start: u64) -> u64 {
+    let i = start
+    while i < bytes.len() && horizontal(bytes[i]) { i = i + 1 }
+    i
+}
+
+fn trim_end(bytes: [u8]) -> u64 {
+    let n = bytes.len()
+    while n > 0 && horizontal(bytes[n - 1]) { n = n - 1 }
+    n
+}
+
+fn trim_field(s: str) -> str {
+    std.text.trim_bytes(s, horizontal)
+}
+
+fn known_level(s: str) -> Option<str> {
+    match std.text.ascii_upper_str(s) {
+        "TRACE" => .Some("TRACE"),
+        "DEBUG" => .Some("DEBUG"),
+        "INFO" => .Some("INFO"),
+        "WARN" | "WARNING" => .Some("WARN"),
+        "ERROR" | "ERR" => .Some("ERROR"),
+        "FATAL" | "CRITICAL" => .Some("FATAL"),
+        "UNKNOWN" => .Some("UNKNOWN"),
+        _ => .None,
+    }
+}
+
+fn time_ns(s: str) -> Option<i64> {
+    try { .Some(std.time.parse_rfc3339(s)?.ns) } catch { std.Malformed { .. } => .None }
+}
+
+fn utc(ns: i64) -> str {
+    std.time.format_rfc3339(std.time.Timestamp { ns })
+}
+
+struct Fields {
+    message: str = ""
+    timestamp: str = ""
+    level: str = ""
+    service: str = ""
+}
+
+fn structured(fields: Fields, line: u64, offset: u64, mut report: Report) -> Option<Event> fails { DomainError } {
+    let message = trim_field(fields.message)
+    if message == "" {
+        reject_record(mut report, "EMPTY_MESSAGE", line, offset)?
+        return .None
+    }
+    let service = trim_field(fields.service)
+    if std.bytes.of_str(service).len() > 128 {
+        fail limit("serviceBytes", .Some(line), .Some(offset))
+    }
+    let timestamp = trim_field(fields.timestamp)
+    let time: Option<i64> = if timestamp == "" { .None } else { time_ns(timestamp) }
+    if timestamp != "" && time is .None { warn_record(mut report, "BAD_TIME", line, offset) }
+    .Some(Event {
+        line, time, message,
+        level: known_level(trim_field(fields.level)) ?? "UNKNOWN",
+        service: if service == "" { "(sin servicio)" } else { service },
+    })
+}

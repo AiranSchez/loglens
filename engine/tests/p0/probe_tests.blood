@@ -1,0 +1,36 @@
+namespace loglens
+
+test "CSV, JSON and text preserve the same Unicode and UTC" {
+    let csv = probe(r#"2026-01-01T11:01:05+01:00,"áñ 東京 🚀, ""hola""""#, r#"{"version":1,"format":"csv"}"#)
+    let json = probe(r#"{"timestamp":"2026-01-01T11:01:05+01:00","message":"\u00e1\u00f1 \u6771\u4eac \ud83d\ude80, \"hola\""}"#,
+        r#"{"version":1,"format":"jsonl"}"#)
+    let text = probe(r#"2026-01-01T11:01:05+01:00 áñ 東京 🚀, "hola""#, r#"{"version":1,"format":"text"}"#)
+    for result in [csv, json, text] {
+        assert result.ok
+        assert result.accepted == 1
+        assert result.message == r#"áñ 東京 🚀, "hola""#
+        assert result.utc == "2026-01-01T10:01:05Z"
+    }
+}
+
+test "Invalid file bytes and malformed records return recoverable errors" {
+    let text_query = r#"{"version":1,"format":"text"}"#
+    assert probe("", text_query).code == "EMPTY"
+    assert probe([240, 159, 154], text_query).code == "INVALID_UTF8"
+    assert probe("{", r#"{"version":1,"format":"jsonl"}"#).code == "BAD_JSON"
+    assert probe(r#"2026-01-01T11:01:05+01:00,"áñ 東京 🚀"#, r#"{"version":1,"format":"csv"}"#).code == "BAD_CSV"
+    assert probe("2026-01-01T11:01:05+01:00 otra línea", text_query).message == "otra línea"
+}
+
+test "Small ABI buffer is untouched and reports the exact size" {
+    let bytes = [165u8; 8]
+    let file = "2026-01-01T11:01:05+01:00 áñ 東京 🚀"
+    let filters = r#"{"version":1,"format":"text"}"#
+    let required = query(file, filters, mut bytes)
+    assert required > 8
+    assert bytes == [165u8; 8]
+    let full = [0u8; 256]
+    assert query(file, filters, mut full) == required
+    let json = std.json.decode_bytes<ProbeResult>(full[..required.to_u64()])?
+    assert json.message == "áñ 東京 🚀"
+}

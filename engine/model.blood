@@ -1,0 +1,87 @@
+namespace loglens
+
+@derive(std.Json)
+struct Query {
+    version: u32
+    format: str
+    level: str
+    service: str
+    contains: str
+    fromUtc: str
+    toUtc: str
+}
+
+@derive(std.Json)
+struct DomainError {
+    version: u32 = 1
+    ok: bool = false
+    code: str
+    line: Option<u64> = .None
+    byteOffset: Option<u64> = .None
+    limit: Option<str> = .None
+}
+
+@derive(std.Json)
+struct Count { name: str, count: u64 }
+
+@derive(std.Json)
+struct Group {
+    level: str
+    service: str
+    template: str
+    truncated: bool
+    count: u64
+    sampleLine: u64
+    firstUtc: Option<str>
+    lastUtc: Option<str>
+}
+
+@derive(std.Json)
+struct Bucket {
+    startUtc: str
+    clipped: bool
+    count: u64
+    warn: u64
+    error: u64
+    fatal: u64
+}
+
+@derive(std.Json)
+struct Diagnostic { code: str, line: Option<u64>, byteOffset: Option<u64> }
+
+@derive(std.Json)
+struct Report {
+    version: u32 = 1
+    ok: bool = true
+    format: str
+    accepted: u64 = 0
+    rejected: u64 = 0
+    matched: u64 = 0
+    undated: u64 = 0
+    levels: Vec<Count>
+    services: Vec<Count> = Vec.new()
+    groups: Vec<Group> = Vec.new()
+    groupCount: u64 = 0
+    timeline: Vec<Bucket> = Vec.new()
+    bucketMinutes: u64 = 1
+    diagnostics: Vec<Diagnostic> = Vec.new()
+    warningCount: u64 = 0
+}
+
+struct Event {
+    line: u64
+    time: Option<i64>
+    level: str
+    service: str
+    message: str
+}
+
+fn domain(code: str) -> DomainError { DomainError { code: code.clone() } }
+
+fn limit(name: str, line: Option<u64>, offset: Option<u64>) -> DomainError {
+    DomainError { code: "LIMIT", limit: .Some(name.clone()), line, byteOffset: offset }
+}
+
+fn position(code: str, line: u64, offset: u64) -> DomainError {
+    DomainError { code: code.clone(), line: .Some(line), byteOffset: .Some(offset) }
+}

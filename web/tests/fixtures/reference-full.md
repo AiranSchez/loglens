@@ -1,0 +1,58 @@
+# LogLens · Informe
+
+Las plantillas y los filtros pueden contener texto sensible. Revisa el informe antes de compartirlo.
+
+Formato: Texto plano
+
+## Filtros aplicados
+
+- Nivel: —
+- Servicio: —
+- Contiene: —
+- Desde UTC (incluido): —
+- Hasta UTC (excluido): —
+
+## Resumen
+
+- Aceptados: 6
+- Descartados: 0
+- Avisos: 0
+- Coincidencias: 6
+- Sin fecha entre las coincidencias: 2
+
+## Niveles
+
+| Nivel | Coincidencias |
+| --- | --- |
+| TRACE | 0 |
+| DEBUG | 0 |
+| INFO | 1 |
+| WARN | 1 |
+| ERROR | 3 |
+| FATAL | 0 |
+| UNKNOWN | 1 |
+
+## Servicios
+
+| Servicio | Coincidencias |
+| --- | --- |
+| api | 3 |
+| cola | 2 |
+| &#40;sin servicio&#41; | 1 |
+
+## Grupos · 5 de 5
+
+| Nivel | Servicio | Plantilla | Coincidencias | Línea | Primera UTC | Última UTC |
+| --- | --- | --- | --- | --- | --- | --- |
+| ERROR | api | Pedido &#60;n&#62; | 2 | 2 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:45Z |
+| INFO | api | Inicio | 1 | 1 | 2026-01-01T10:00:00Z | 2026-01-01T10:00:00Z |
+| WARN | cola | Reintento 東京 🚀 | 1 | 4 | 2026-01-01T10:02:00Z | 2026-01-01T10:02:00Z |
+| ERROR | cola | Falló envío | 1 | 5 | — | — |
+| UNKNOWN | &#40;sin servicio&#41; | Texto libre | 1 | 6 | — | — |
+
+## Cronología UTC · intervalos de 1 min
+
+| Inicio UTC | Incidencias | WARN | ERROR | FATAL |
+| --- | --- | --- | --- | --- |
+| 2026-01-01T10:01:00Z | 2 | 0 | 2 | 0 |
+| 2026-01-01T10:02:00Z | 1 | 1 | 0 | 0 |

@@ -1,0 +1,88 @@
+namespace loglens
+
+@derive(std.Json)
+struct ProbeQuery {
+    version: u32
+    format: str
+}
+
+@derive(std.Json)
+struct ProbeResult {
+    version: u32
+    ok: bool
+    accepted: u32
+    message: str
+    utc: str
+    code: str
+}
+
+fn rejected(code: str) -> ProbeResult {
+    ProbeResult { version: 1, ok: false, accepted: 0, message: "", utc: "", code: code.clone() }
+}
+
+fn accepted(timestamp: str, message: str) -> ProbeResult {
+    let instant = try { std.time.parse_rfc3339(timestamp)? } catch {
+        std.Malformed { .. } => return rejected("BAD_TIME")
+    }
+    ProbeResult {
+        version: 1, ok: true, accepted: 1, message: message.clone(),
+        utc: std.time.format_rfc3339(instant), code: "",
+    }
+}
+
+fn probe(file: [u8], request: [u8]) -> ProbeResult {
+    let q = try { std.json.decode_bytes<ProbeQuery>(request)? } catch {
+        std.json.Bad { .. } => return rejected("BAD_QUERY")
+    }
+    if q.version != 1 { return rejected("BAD_QUERY") }
+    if file.len() == 0 { return rejected("EMPTY") }
+    try { std.bytes.validate_utf8(file)? } catch {
+        std.Malformed { .. } => return rejected("INVALID_UTF8")
+    }
+    match q.format {
+        "csv" => probe_csv(file),
+        "jsonl" => probe_json(file),
+        "text" => probe_text(file),
+        _ => rejected("BAD_QUERY"),
+    }
+}
+
+fn probe_csv(file: [u8]) -> ProbeResult {
+    let cursor = csv.Cursor.new(0, 1)
+    let record = csv.OwnedRecord.new()
+    let opts = csv.Options.rfc4180()
+    opts.strict_quotes = true
+    let row = try { cursor.next_record(file, opts, mut record)? } catch {
+        csv.Error.UnclosedQuote { .. } | csv.Error.BareQuote { .. } | csv.Error.TrailingAfterQuote { .. } | csv.Error.FieldTooLarge { .. } | csv.Error.TooManyFields { .. } => return rejected("BAD_CSV")
+    }
+    if row == .None || record.len() != 2 { return rejected("BAD_CSV") }
+    let timestamp = std.text.from_utf8_slice(record.field(0)) ?? ""
+    let message = std.text.from_utf8_slice(record.field(1)) ?? ""
+    accepted(timestamp, message)
+}
+
+fn probe_json(file: [u8]) -> ProbeResult {
+    let document = try { std.json.decode_value_bytes(file, 16)? } catch {
+        std.json.Bad { .. } => return rejected("BAD_JSON")
+    }
+    let timestamp = try { document.get("timestamp")? } catch {
+        std.NotFound { .. } => return rejected("BAD_JSON")
+    }
+    let message = try { document.get("message")? } catch {
+        std.NotFound { .. } => return rejected("BAD_JSON")
+    }
+    match (timestamp.as_str(), message.as_str()) {
+        (.Some(t), .Some(m)) => accepted(t, m),
+        _ => rejected("BAD_JSON"),
+    }
+}
+
+fn probe_text(file: [u8]) -> ProbeResult {
+    let offset: u64 = 0
+    let end = std.bytes.next_line(file, mut offset)
+    let split = std.bytes.find_byte(file, 0, end, ' ')
+    if split == end { return rejected("BAD_TEXT") }
+    let timestamp = std.text.from_utf8_slice(file[..split]) ?? ""
+    let message = std.text.from_utf8_slice(file[split + 1..end]) ?? ""
+    accepted(timestamp, message)
+}

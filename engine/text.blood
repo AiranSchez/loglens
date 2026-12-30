@@ -1,0 +1,59 @@
+namespace loglens
+
+fn token_end(bytes: [u8], start: u64) -> u64 {
+    let end = start
+    while end < bytes.len() && !horizontal(bytes[end]) { end = end + 1 }
+    end
+}
+
+fn unbracket(s: str) -> Option<str> {
+    let bytes = std.bytes.of_str(s)
+    let n = bytes.len()
+    if n >= 2 && bytes[0] == '[' && bytes[n - 1] == ']' {
+        .Some(std.text.from_utf8_slice(bytes[1..n - 1]) ?? "")
+    } else {
+        .None
+    }
+}
+
+fn text_event(raw: [u8], line: u64, offset: u64) -> Option<Event> fails { DomainError } {
+    if raw.len() > 65536 { fail limit("lineBytes", .Some(line), .Some(offset)) }
+    let first = skip_space(raw, 0)
+    let end = trim_end(raw)
+    if first >= end { return .None }
+    let bytes = raw[first..end]
+    let i: u64 = 0
+    let t = token_end(bytes, 0)
+    let time = time_ns(std.text.from_utf8_slice(bytes[..t]) ?? "")
+    if time is .Some(_) { i = skip_space(bytes, t) }
+
+    let j = token_end(bytes, i)
+    let raw_level = std.text.from_utf8_slice(bytes[i..j]) ?? ""
+    let level = known_level(unbracket(raw_level) ?? raw_level.clone())
+    let service = "(sin servicio)"
+    if level is .Some(_) {
+        i = skip_space(bytes, j)
+        if i < bytes.len() && bytes[i] == '[' {
+            let bracket = std.bytes.find_byte(bytes, i + 1, bytes.len(), ']')
+            if bracket < bytes.len() && (bracket + 1 == bytes.len() || horizontal(bytes[bracket + 1])) {
+                let value = trim_field(std.text.from_utf8_slice(bytes[i + 1..bracket]) ?? "")
+                if value != "" { service = value }
+                i = skip_space(bytes, bracket + 1)
+            }
+        }
+    }
+
+    if i == bytes.len() {
+        return .Some(Event {
+            line, time: .None, level: "UNKNOWN", service: "(sin servicio)",
+            message: std.text.from_utf8_slice(bytes) ?? "",
+        })
+    }
+    if std.bytes.of_str(service).len() > 128 {
+        fail limit("serviceBytes", .Some(line), .Some(offset))
+    }
+    .Some(Event {
+        line, time, level: level ?? "UNKNOWN", service,
+        message: std.text.from_utf8_slice(bytes[i..]) ?? "",
+    })
+}

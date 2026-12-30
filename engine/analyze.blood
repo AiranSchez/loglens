@@ -1,0 +1,181 @@
+namespace loglens
+
+fn query_model(request: [u8]) -> Query fails { DomainError } {
+    if request.len() > 4096 { fail limit("queryBytes", .None, .None) }
+    let q = try { std.json.decode_bytes<Query>(request)? } catch {
+        std.json.Bad { .. } => fail domain("BAD_QUERY")
+    }
+    if q.version != 1 || !(q.format == "text" || q.format == "csv" || q.format == "jsonl") {
+        fail domain("BAD_QUERY")
+    }
+    if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
+    if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
+    q
+}
+
+fn start_report(format: str) -> Report {
+    let levels = Vec.new<Count>()
+    for name in ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "UNKNOWN"] {
+        levels.push(Count { name: name.clone(), count: 0 })
+    }
+    Report { format: format.clone(), levels }
+}
+
+struct ServiceCount { name: str, total: u64, matched: u64 }
+
+struct Filter {
+    level: str
+    service: str
+    contains: str
+    from: Option<i64>
+    to: Option<i64>
+}
+
+struct Analysis {
+    report: Report
+    filter: Filter
+    services: Vec<ServiceCount> = Vec.new()
+    items: Vec<GroupItem> = Vec.new()
+    incidents: Vec<Incident> = Vec.new()
+}
+
+fn filter_time(value: str) -> Option<i64> fails { DomainError } {
+    if value == "" { return .None }
+    let .Some(ns) = time_ns(value) else { fail domain("BAD_QUERY") }
+    .Some(ns)
+}
+
+fn filters(q: Query) -> Filter fails { DomainError } {
+    let from = filter_time(q.fromUtc)?
+    let to = filter_time(q.toUtc)?
+    match (from, to) {
+        (.Some(a), .Some(b)) if a >= b => fail domain("BAD_QUERY"),
+        _ => (),
+    }
+    Filter { level: q.level.clone(), service: q.service.clone(), contains: q.contains.clone(), from, to }
+}
+
+fn matches(f: Filter, e: Event) -> bool {
+    if f.level != "" && f.level != e.level { return false }
+    if f.service != "" && f.service != e.service { return false }
+    if f.contains != "" {
+        let message = std.bytes.of_str(e.message)
+        if std.bytes.find(message, 0, message.len(), f.contains) == message.len() { return false }
+    }
+    if f.from is .Some(low) {
+        let .Some(ns) = e.time else { return false }
+        if ns < low { return false }
+    }
+    if f.to is .Some(high) {
+        let .Some(ns) = e.time else { return false }
+        if ns >= high { return false }
+    }
+    true
+}
+
+fn count_event(mut analysis: Analysis, event: Event, offset: u64) -> () fails { DomainError } {
+    analysis.report.accepted = analysis.report.accepted + 1
+    check_records(analysis.report, event.line, offset)?
+    let hit = matches(analysis.filter, event)
+    if hit {
+        analysis.items.push(GroupItem {
+            level: event.level.clone(), service: event.service.clone(), template: template_for(event.message),
+            line: event.line, time: event.time,
+        })
+        let order = level_order(event.level)
+        if order >= 3 && order <= 5 {
+            if event.time is .Some(ns) { analysis.incidents.push(Incident { time: ns, order }) }
+        }
+        analysis.report.matched = analysis.report.matched + 1
+        if event.time is .None { analysis.report.undated = analysis.report.undated + 1 }
+        for level in mut analysis.report.levels {
+            if level.name == event.level {
+                level.count = level.count + 1
+                break
+            }
+        }
+    }
+    let increment: u64 = if hit { 1 } else { 0 }
+    for entry in mut analysis.services {
+        if entry.name == event.service {
+            entry.total = entry.total + 1
+            entry.matched = entry.matched + increment
+            return
+        }
+    }
+    if analysis.services.len() == 256 {
+        fail limit("services", .Some(event.line), .Some(offset))
+    }
+    analysis.services.push(ServiceCount { name: event.service.clone(), total: 1, matched: increment })
+}
+
+fn compare_service(a: ServiceCount, b: ServiceCount) -> std.Ordering {
+    if a.total > b.total { return .Less }
+    if b.total > a.total { return .Greater }
+    std.bytes.cmp(a.name, b.name)
+}
+
+fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
+    let q = query_model(request)?
+    let filter = filters(q)?
+    if file.len() > 2097152 { fail limit("fileBytes", .None, .None) }
+    try { std.bytes.validate_utf8(file)? } catch {
+        std.Malformed { at } => fail DomainError { code: "INVALID_UTF8", byteOffset: .Some(at) }
+    }
+    let bom = csv.bom_len(file)
+    let analysis = Analysis { report: start_report(q.format), filter }
+    match q.format {
+        "csv" => read_csv(file[bom..], bom, mut analysis)?,
+        _ => read_lines(file[bom..], bom, q.format == "jsonl", mut analysis)?,
+    }
+    if analysis.report.accepted == 0 {
+        fail domain(if analysis.report.rejected == 0 { "EMPTY" } else { "NO_VALID_ROWS" })
+    }
+    analysis.services.sort_by(compare_service)
+    for entry in analysis.services {
+        analysis.report.services.push(Count { name: entry.name.clone(), count: entry.matched })
+    }
+    groups(mut analysis.items, mut analysis.report)
+    add_timeline(mut analysis.incidents, mut analysis.report)
+    analysis.report
+}
+
+fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () fails { DomainError } {
+    let line: u64 = 1
+    let cursor: u64 = 0
+    while cursor < bytes.len() {
+        let start = cursor
+        let end = std.bytes.next_line(bytes, mut cursor)
+        let offset = start + bom
+        let raw = bytes[start..end]
+        let event = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
+            else { text_event(raw, line, offset)? }
+        if event is .Some(e) { count_event(mut analysis, e, offset)? }
+        line = line + 1
+    }
+}
+
+fn check_records(report: Report, line: u64, offset: u64) -> () fails { DomainError } {
+    if report.accepted + report.rejected > 20000 {
+        fail limit("records", .Some(line), .Some(offset))
+    }
+}
+
+fn note(mut report: Report, code: str, line: u64, offset: u64) {
+    if report.diagnostics.len() < 10 {
+        report.diagnostics.push(Diagnostic {
+            code: code.clone(), line: .Some(line), byteOffset: .Some(offset),
+        })
+    }
+}
+
+fn warn_record(mut report: Report, code: str, line: u64, offset: u64) {
+    report.warningCount = report.warningCount + 1
+    note(mut report, code, line, offset)
+}
+
+fn reject_record(mut report: Report, code: str, line: u64, offset: u64) -> () fails { DomainError } {
+    report.rejected = report.rejected + 1
+    check_records(report, line, offset)?
+    note(mut report, code, line, offset)
+}

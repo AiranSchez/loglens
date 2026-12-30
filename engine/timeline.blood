@@ -1,0 +1,43 @@
+namespace loglens
+
+@derive(Copy)
+struct Incident { time: i64, order: u8 }
+
+fn compare_incident(a: Incident, b: Incident) -> std.Ordering {
+    if a.time < b.time { .Less } else if a.time > b.time { .Greater } else { .Equal }
+}
+
+fn index_for(time: i64, width: i64) -> i64 {
+    std.i64.div_floor(std.i64.div_floor(time, 60000000000), width)
+}
+
+fn add_timeline(mut incidents: Vec<Incident>, mut report: Report) {
+    if incidents.len() == 0 { return }
+    incidents.sort_by(compare_incident)
+    let items = incidents.view_of()
+    let lo = items[0].time
+    let hi = items[items.len() - 1].time
+    let width: i64 = 1
+    while index_for(hi, width) - index_for(lo, width) >= 120 { width = width * 2 }
+    report.bucketMinutes = width.to_u64()
+    let start: u64 = 0
+    while start < items.len() {
+        let first = items[start].time
+        let index = index_for(first, width)
+        let clipped = false
+        let border = try { std.i64.checked_mul(index * width, 60000000000)? } catch {
+            std.Overflow { .. } => { clipped = true; first },
+        }
+        let bucket = Bucket { startUtc: utc(border), clipped, count: 0, warn: 0, error: 0, fatal: 0 }
+        while start < items.len() && index_for(items[start].time, width) == index {
+            match items[start].order {
+                3 => bucket.warn = bucket.warn + 1,
+                4 => bucket.error = bucket.error + 1,
+                _ => bucket.fatal = bucket.fatal + 1,
+            }
+            bucket.count = bucket.count + 1
+            start = start + 1
+        }
+        report.timeline.push(bucket)
+    }
+}

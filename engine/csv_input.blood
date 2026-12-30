@@ -1,0 +1,85 @@
+namespace loglens
+
+struct Columns {
+    n: u64
+    message: Option<u64> = .None
+    timestamp: Option<u64> = .None
+    level: Option<u64> = .None
+    service: Option<u64> = .None
+}
+
+fn csv_header(row: csv.OwnedRecord, line: u64, offset: u64) -> Columns fails { DomainError } {
+    let columns = Columns { n: row.len() }
+    let names = Vec.new<str>()
+    for i in 0..row.len() {
+        let name = std.text.ascii_lower_str(trim_field(std.text.from_utf8_slice(row.field(i)) ?? ""))
+        for seen in names {
+            if seen == name { fail position("BAD_HEADER", line, offset) }
+        }
+        match name {
+            "message" | "msg" | "line" => columns.message = header_column(columns.message, i, line, offset)?,
+            "timestamp" | "time" | "ts" => columns.timestamp = header_column(columns.timestamp, i, line, offset)?,
+            "level" | "severity" => columns.level = header_column(columns.level, i, line, offset)?,
+            "service" | "app" | "source" => columns.service = header_column(columns.service, i, line, offset)?,
+            _ => (),
+        }
+        names.push(name)
+    }
+    if columns.message is .None { fail position("BAD_HEADER", line, offset) }
+    columns
+}
+
+fn header_column(existing: Option<u64>, index: u64, line: u64, offset: u64) -> Option<u64> fails { DomainError } {
+    if existing is .Some(_) { fail position("BAD_HEADER", line, offset) }
+    .Some(index)
+}
+
+fn csv_field(row: csv.OwnedRecord, column: Option<u64>) -> str {
+    match column {
+        .Some(i) => std.text.from_utf8_slice(row.field(i)) ?? "",
+        .None => "",
+    }
+}
+
+fn read_csv(bytes: [u8], bom: u64, mut analysis: Analysis) -> () fails { DomainError } {
+    let cursor = csv.Cursor.new(0, 1)
+    let record = csv.OwnedRecord.new()
+    let options = csv.Options.rfc4180()
+    options.strict_quotes = true
+    options.max_field_bytes = 65536
+    options.max_fields_per_row = 128
+    let header: Option<Columns> = .None
+
+    while cursor.at < bytes.len() {
+        let line = cursor.line
+        let start = cursor.at + bom
+        let row = try { cursor.next_record(bytes, options, mut record)? } catch {
+            csv.Error.UnclosedQuote { line, offset } | csv.Error.BareQuote { line, offset } |
+            csv.Error.TrailingAfterQuote { line, offset } =>
+                fail position("BAD_CSV", line, offset - 1 + bom),
+            csv.Error.FieldTooLarge { line, offset } =>
+                fail limit("fieldBytes", .Some(line), .Some(offset - 1 + bom)),
+            csv.Error.TooManyFields { line, offset } =>
+                fail limit("columns", .Some(line), .Some(offset - 1 + bom)),
+        }
+        let .Some(row) = row else { break }
+        if row.fields == 0 { continue }
+        let .Some(columns) = header else {
+            header = .Some(csv_header(record, line, start)?)
+            continue
+        }
+        if record.len() != columns.n {
+            reject_record(mut analysis.report, "BAD_WIDTH", line, start)?
+            continue
+        }
+        let fields = Fields {
+            message: csv_field(record, columns.message),
+            timestamp: csv_field(record, columns.timestamp),
+            level: csv_field(record, columns.level),
+            service: csv_field(record, columns.service),
+        }
+        if structured(fields, line, start, mut analysis.report)? is .Some(event) {
+            count_event(mut analysis, event, start)?
+        }
+    }
+}

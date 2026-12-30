@@ -1,0 +1,79 @@
+namespace loglens
+
+test "Text reference preserves Unicode, physical positions and optional metadata" {
+    let fixture = "\u{feff}2026-01-01T10:00:00Z INFO [api] Inicio\r\n2026-01-01T10:01:45Z ERROR [api] Pedido 123\n \t\r\n 2026-01-01T11:01:05+01:00 ERR [api] Pedido 456\n2026-01-01T10:02:00Z WARNING [cola] Reintento 東京 🚀\nERROR [cola] Falló envío\nTexto libre"
+    let bytes = std.bytes.of_str(fixture)
+    let bom = csv.bom_len(bytes)
+    assert bom == 3
+    let cursor = bom
+    let physical: u64 = 1
+    let lines = Vec.new<u64>()
+    let messages = Vec.new<str>()
+    let times = Vec.new<str>()
+    let services = Vec.new<str>()
+    let levels = Vec.new<str>()
+    while cursor < bytes.len() {
+        let start = cursor
+        let end = std.bytes.next_line(bytes, mut cursor)
+        if text_event(bytes[start..end], physical, start)? is .Some(event) {
+            lines.push(event.line)
+            messages.push(event.message)
+            times.push(match event.time { .Some(ns) => utc(ns), .None => "" })
+            services.push(event.service)
+            levels.push(event.level)
+        }
+        physical = physical + 1
+    }
+    assert lines.view_of() == [1, 2, 4, 5, 6, 7]
+    assert messages.view_of() == ["Inicio", "Pedido 123", "Pedido 456", "Reintento 東京 🚀", "Falló envío", "Texto libre"]
+    assert times.view_of() == ["2026-01-01T10:00:00Z", "2026-01-01T10:01:45Z", "2026-01-01T10:01:05Z", "2026-01-01T10:02:00Z", "", ""]
+    assert services.view_of() == ["api", "api", "api", "cola", "cola", "(sin servicio)"]
+    assert levels.view_of() == ["INFO", "ERROR", "ERROR", "WARN", "ERROR", "UNKNOWN"]
+    let report = analyze(bytes, text_query())?
+    assert report.accepted == 6
+    assert report.undated == 2
+}
+
+test "Text without a valid prefix preserves the whole trimmed line" {
+    for source in ["[ERROR]", "PALABRA ERROR [api] mensaje", "falló ERROR en api",
+        "2026-01-01T10:00:00 ERROR [api] local", "ERROR [api]"] {
+        let .Some(event) = text_event(source, 1, 0)? else { std.test.fail_msg("missing event"); return }
+        assert event.message == source
+        assert event.level == "UNKNOWN"
+        assert event.service == "(sin servicio)"
+        assert event.time == .None
+    }
+    let .Some(event) = text_event("  [warn]\t [servicio B]  mensaje  \t", 1, 0)? else {
+        std.test.fail_msg("missing event")
+        return
+    }
+    assert event.message == "mensaje"
+    assert event.level == "WARN"
+    assert event.service == "servicio B"
+}
+
+test "Text ABI distinguishes empty, invalid UTF-8 and invalid queries" {
+    assert domain_for(" \r\n\t", text_query()) == "EMPTY"
+    assert domain_for([240u8, 159u8, 154u8], text_query()) == "INVALID_UTF8"
+    assert domain_for("texto", r#"{"version":1,"format":"text"}"#) == "BAD_QUERY"
+}
+
+test "P1 ABI reports exact output size without partial writes" {
+    let small = [165u8; 8]
+    let required = query("ERROR [api] aviso", text_query(), mut small)
+    assert required > 8
+    assert small == [165u8; 8]
+    let full = [0u8; 4096]
+    assert query("ERROR [api] aviso", text_query(), mut full) == required
+    let report = std.json.decode_bytes<Report>(full[..required.to_u64()])?
+    assert report.matched == 1
+    assert report.undated == 1
+}
+
+fn text_query() -> str {
+    r#"{"version":1,"format":"text","level":"","service":"","contains":"","fromUtc":"","toUtc":""}"#
+}
+
+fn domain_for(file: [u8], request: [u8]) -> str {
+    try { let _ = analyze(file, request)?; "OK" } catch { error => error.code.clone() }
+}

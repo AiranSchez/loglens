@@ -1,0 +1,39 @@
+namespace loglens
+
+test "Plantilla sustituye solo tokens numéricos completos y largos" {
+    assert template_for("  99\t100  r123 x3 900,  \r\n 東京  🚀 ") == "99 <n> r123 x3 900, 東京 🚀"
+}
+
+test "Grupo de referencia conserva línea de muestra y extremos UTC desordenados" {
+    let report = analyze(reference_text(), text_query())?
+    assert report.groupCount == 5
+    let first = report.groups.get(0)?
+    assert first.template == "Pedido <n>"
+    assert first.sampleLine == 2
+    assert first.count == 2
+    assert first.firstUtc == .Some("2026-01-01T10:01:05Z")
+    assert first.lastUtc == .Some("2026-01-01T10:01:45Z")
+    assert (analyze(reference_text(), filter_json("", "", "456", "", ""))?).groupCount == 1
+}
+
+test "Claves separadas y prefijos de 240 bytes no se fusionan" {
+    let prefix = std.text.repeat("x", 239)
+    let file = "ERROR [a|b] c\nERROR [a] b|c\nERROR [a] ${prefix}🚀X\nERROR [a] ${prefix}🚀Y"
+    let report = analyze(file, text_query())?
+    assert report.groupCount == 4
+    let truncated = report.groups.get(1)?
+    assert truncated.template == prefix
+    assert truncated.truncated
+    assert (report.groups.get(2)?).template == prefix
+}
+
+test "Empates ordenados por nivel, servicio y plantilla; solo 20 visibles" {
+    let lines = "WARN [api] alarma\nERROR [abc] cero\n"
+    for i in 0u64..19u64 { lines.push("TRACE [api] aviso x${i}\n") }
+    let report = analyze(lines, text_query())?
+    assert report.groupCount == 21
+    assert report.groups.len() == 20
+    assert (report.groups.get(0)?).template == "aviso x0"
+    assert (report.groups.get(2)?).template == "aviso x10"
+    assert (report.groups.get(19)?).level == "WARN"
+}

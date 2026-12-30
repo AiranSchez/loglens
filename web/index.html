@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Analiza y filtra un archivo de logs local sin enviarlo fuera del navegador.">
+    <title>LogLens · Analizador local de logs</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wrap top">
+        <div><h1>LogLens</h1><p>Analiza un archivo de logs en tu navegador.</p></div>
+        <button type="button" id="theme" aria-pressed="false">Modo oscuro</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="drop" class="panel" aria-labelledby="file-title">
+        <h2 id="file-title">Abrir archivo</h2>
+        <p>Arrastra un archivo aquí o selecciónalo. Los datos no salen del navegador.</p>
+        <p id="limits" class="muted">CSV, JSONL, NDJSON, TXT o LOG. Un archivo de hasta 2 MiB, 20 000 registros, 64 KiB por línea o campo CSV, 128 columnas y 256 servicios de hasta 128 bytes cada uno.</p>
+        <div class="controls">
+          <div class="field"><label for="format">Formato</label>
+            <select id="format">
+              <option value="">Automático por extensión</option>
+              <option value="csv">CSV</option>
+              <option value="jsonl">JSONL / NDJSON</option>
+              <option value="text">Texto plano</option>
+            </select>
+          </div>
+          <label>Archivo de logs <input id="file" type="file" aria-describedby="limits" disabled></label>
+        </div>
+        <div class="actions">
+          <button id="cancel" type="button" hidden>Cancelar</button>
+          <button id="clear" type="button" hidden>Limpiar</button>
+          <button id="retry" type="button" hidden>Reiniciar motor</button>
+        </div>
+        <p id="status" role="status" aria-live="polite">Iniciando motor…</p>
+      </section>
+      <section id="filters-panel" class="panel" aria-labelledby="filters-title" hidden>
+        <h2 id="filters-title">Filtros</h2>
+        <form id="filters">
+          <div class="controls">
+            <div class="field"><label for="level">Nivel</label><select id="level"></select></div>
+            <div class="field"><label for="service">Servicio</label><select id="service"></select></div>
+            <label>Contiene <input id="contains" type="search" maxlength="256" aria-describedby="filter-help"></label>
+            <label>Desde UTC <input id="from" type="text" maxlength="48" placeholder="2026-01-01T10:00:00Z" spellcheck="false"></label>
+            <label>Hasta UTC <input id="to" type="text" maxlength="48" placeholder="2026-01-01T10:02:00Z" spellcheck="false"></label>
+          </div>
+          <p id="filter-help" class="muted">La búsqueda distingue mayúsculas y acentos (hasta 256 bytes). El inicio se incluye; el final no. Escribe fechas RFC 3339 con zona.</p>
+          <div class="actions">
+            <button class="primary" id="apply" type="submit">Aplicar filtros</button>
+            <button id="reset-filters" type="button">Restablecer filtros</button>
+          </div>
+        </form>
+      </section>
+      <section id="results" aria-labelledby="results-title" hidden>
+        <div class="results-head">
+          <h2 id="results-title">Resultados</h2>
+          <button id="download" type="button" disabled>Descargar Markdown</button>
+        </div>
+        <p class="muted">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
+        <p id="previous-result" class="muted" hidden>Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
+        <div id="report"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

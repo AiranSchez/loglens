@@ -1,0 +1,59 @@
+import type { Query, Report } from './protocol'
+
+export const formatName = { csv: 'CSV', jsonl: 'JSONL', text: 'Texto plano' }
+export const diagnosisName: Record<string, string> = {
+  BAD_WIDTH: 'Anchura CSV distinta de la cabecera',
+  EMPTY_MESSAGE: 'Mensaje vacío o no textual',
+  BAD_JSON: 'JSON inválido o demasiado anidado',
+  BAD_JSON_OBJECT: 'Se esperaba un objeto JSON',
+  BAD_TIME: 'Fecha no válida',
+  BAD_FIELD_TYPE: 'Campo opcional no textual',
+}
+
+// Los datos externos no pueden emitir sintaxis Markdown ni activar autovínculos.
+function literal(value: string): string {
+  return value.replace(/\r\n|[\r\n]/g, ' ⏎ ').replace(/\t/g, ' ')
+    .replace(/[&<>"'\\`*_{}[\]()#+\-.!|~:/=@]/g, character => `&#${character.charCodeAt(0)};`)
+}
+
+const table = (headers: string[], rows: (string | number)[][]): string[] => [
+  `| ${headers.join(' | ')} |`,
+  `| ${headers.map(() => '---').join(' | ')} |`,
+  ...rows.map(row => `| ${row.join(' | ')} |`),
+]
+
+export function markdown(report: Report, query: Query): string {
+  const filters = [
+    ['Nivel', query.level], ['Servicio', query.service], ['Contiene', query.contains],
+    ['Desde UTC (incluido)', query.fromUtc], ['Hasta UTC (excluido)', query.toUtc],
+  ]
+  return [
+    '# LogLens · Informe', '',
+    'Las plantillas y los filtros pueden contener texto sensible. Revisa el informe antes de compartirlo.', '',
+    `Formato: ${formatName[report.format]}`, '',
+    '## Filtros aplicados', '',
+    ...filters.map(([label, value]) => `- ${label}: ${value === '' ? '—' : literal(value)}`), '',
+    '## Resumen', '',
+    `- Aceptados: ${report.accepted}`, `- Descartados: ${report.rejected}`,
+    `- Avisos: ${report.warningCount}`, `- Coincidencias: ${report.matched}`,
+    `- Sin fecha entre las coincidencias: ${report.undated}`, '',
+    ...(report.matched === 0 ? ['No hay coincidencias con estos filtros.', ''] : []),
+    '## Niveles', '', ...table(['Nivel', 'Coincidencias'], report.levels.map(x => [x.name, x.count])), '',
+    '## Servicios', '', ...table(['Servicio', 'Coincidencias'], report.services.map(x => [literal(x.name), x.count])), '',
+    `## Grupos · ${report.groups.length} de ${report.groupCount}`, '',
+    ...(!report.groups.length ? ['No hay grupos.'] : table(
+      ['Nivel', 'Servicio', 'Plantilla', 'Coincidencias', 'Línea', 'Primera UTC', 'Última UTC'],
+      report.groups.map(g => [g.level, literal(g.service), literal(g.template) + (g.truncated ? ' … (recortada)' : ''),
+        g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—']),
+    )), '',
+    `## Cronología UTC · intervalos de ${report.bucketMinutes} min`, '',
+    ...(!report.timeline.length ? ['No hay incidencias con fecha.'] : table(
+      ['Inicio UTC', 'Incidencias', 'WARN', 'ERROR', 'FATAL'],
+      report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]),
+    )), '',
+    ...(report.diagnostics.length ? ['## Ejemplos de avisos y descartes', '', ...table(
+      ['Diagnóstico', 'Línea', 'Byte'],
+      report.diagnostics.map(d => [diagnosisName[d.code], d.line ?? '—', d.byteOffset ?? '—']),
+    ), ''] : []),
+  ].join('\n')
+}
