@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "framework": "Vanilla TypeScript + Vite",
+  "fontStack": "system-ui, ui-monospace",
+  "palette": "CSS variables; cool neutral surfaces, teal action, amber warnings and red errors",
+  "motion": "none",
+  "spacing": "existing rem-based scale",
+  "preserve": ["local-only analysis", "existing report components", "light and dark themes", "ES and EN"]
+}

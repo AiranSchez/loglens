@@ -319,3 +319,97 @@ input[type="file"]::file-selector-button { font:inherit; font-weight:650; paddin
 .file-picker:hover:not(:has(input:disabled)) { border-color:var(--accent); }
 
 .sample-indicator { display:inline-block; font-size:.75rem; color:var(--accent); font-weight:650; margin-top:.3rem; }
+
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench · theme: Cobalt-inspired, existing teal palette · enrichment: live synthetic sample · nav: N3 side rail · footer: Ft2 */
+#drop:not(.has-report) {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: center;
+  margin: clamp(1.25rem, 5vw, 4rem) auto 1.5rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  border: 0;
+  background: transparent;
+}
+#drop:not(.has-report) .upload-intro { margin:0; max-width:none; min-width:0; }
+#drop:not(.has-report) .upload-intro h2 { font-size:clamp(2rem, 4vw, 3.8rem); letter-spacing:-.055em; line-height:1.06; max-width:15ch; }
+#drop:not(.has-report) .upload-intro > p:last-of-type { max-width:36rem; font-size:clamp(.95rem,1.4vw,1.12rem); }
+.upload-side { min-width:0; }
+#drop:not(.has-report) .upload-side { padding:clamp(1.1rem, 2.2vw, 1.75rem); border:1px solid var(--line); border-radius:.65rem; background:var(--surface); }
+.demo-preview { margin:1.65rem 0 0; padding:.65rem 0 0; border-top:1px solid var(--line); }
+.preview-head { display:flex; justify-content:space-between; color:var(--muted); font-size:.72rem; font-weight:650; letter-spacing:.035em; }
+.preview-head span:last-child { font-family:var(--mono); }
+.preview-events { margin:.45rem 0 .3rem; padding:0; list-style:none; font-family:var(--mono); font-size:.78rem; }
+.preview-events li { display:grid; grid-template-columns:5.25rem 3.5rem minmax(0,1fr); gap:.5rem; align-items:baseline; padding:.48rem 0; border-bottom:1px solid var(--line); }
+.preview-events li > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.preview-events time { color:var(--muted); }
+.preview-level { font-weight:700; }
+.preview-level[data-level="INFO"] { color:var(--accent); }
+.preview-note { margin:.55rem 0 0; font-size:.77rem !important; color:var(--muted); }
+#drop.has-report { display:block; }
+#drop.has-report .upload-side { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.55rem 1.2rem; }
+#drop.has-report .upload-intro { display:none; }
+#drop:not(.has-report) .upload-fields { grid-template-columns:1fr; }
+#drop:not(.has-report) .file-picker { background:var(--accent); color:var(--on-accent); border-color:var(--accent); min-height:46px; }
+#drop:not(.has-report) .file-picker:hover { box-shadow:inset 0 0 0 1px var(--on-accent); }
+#drop:not(.has-report) .demo-strip .primary { background:var(--surface); color:var(--accent); }
+
+#report { display:grid; grid-template-columns:minmax(0, 19rem) minmax(0, 1fr); align-items:start; gap:1.1rem; }
+.report-sidebar, .report-workspace { min-width:0; }
+.report-sidebar { position:sticky; top:.8rem; }
+.report-sidebar > .summary { margin:0; padding:1rem !important; }
+.report-sidebar .summary h3 { font-size:.83rem; }
+.report-sidebar .summary .summary-error,
+.report-sidebar .summary .summary-warning,
+.report-sidebar .summary .summary-ok { font-size:1.14rem; line-height:1.3; margin:.5rem 0 .8rem; letter-spacing:-.018em; }
+.report-sidebar .diagnosis-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.report-sidebar .diagnosis-stats > div { padding:.65rem .55rem; }
+.report-sidebar .diagnosis-stats dd { font-size:1.7rem; }
+.report-sidebar .diagnosis-stats dt { font-size:.76rem; line-height:1.3; }
+.report-sidebar .observed-period p { font-size:.75rem; line-height:1.6; }
+.report-sidebar .summary > small { font-size:.73rem; }
+.report-sidebar .report-nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.25rem; border:0; margin:0 0 .65rem; padding:.25rem; background:var(--surface); border:1px solid var(--line); border-radius:.5rem; }
+.report-sidebar .report-nav button { display:flex; justify-content:space-between; align-items:center; background:transparent; border-color:transparent; text-align:left; padding:.5rem .65rem; min-height:42px; }
+.report-sidebar .report-nav button::after { content:'↗'; color:var(--muted); font-family:var(--mono); margin-left:.25rem; }
+.report-sidebar .report-nav button:hover { background:var(--inset); border-color:var(--line); }
+.report-workspace > :first-child { margin-top:0; }
+.report-workspace .narrative { border-top:1px solid var(--line); padding:1.1rem; }
+.report-workspace #story h3 { font-size:1.35rem; }
+.report-workspace .timeline-title { margin-top:1.25rem; border-top:1px solid var(--line); padding-top:.9rem; }
+.report-workspace .timeline-event-summary { min-height:4.2rem; }
+.report-workspace .incident-overview { background:var(--inset); }
+.report-workspace .timeline-event:focus-within { background:var(--inset); }
+.report-workspace > details, .report-workspace > section { margin-block:0 .85rem; }
+.report-workspace .activity-chart + .activity-chart { margin-top:.2rem; }
+#results .results-head { border-bottom:1px solid var(--line); padding-bottom:.8rem; }
+#results .import-metrics { margin:.65rem 0; padding:.65rem .8rem; }
+#results > .muted { font-size:.8rem; }
+@media(max-width: 950px) {
+  #drop:not(.has-report) { gap:1.35rem; padding:1.1rem 0; }
+  #report { grid-template-columns:minmax(0,17rem) minmax(0,1fr); gap:.7rem; }
+}
+@media(max-width: 850px) {
+  #drop:not(.has-report) { display:flex; flex-direction:column; align-items:stretch; gap:.6rem; margin:1rem 0; padding:0; }
+  #drop:not(.has-report) .upload-intro { display:contents; }
+  #drop:not(.has-report) .upload-intro > p.eyebrow { margin:0; }
+  #drop:not(.has-report) .upload-intro > p:last-of-type { margin:0 0 .55rem; }
+  #drop:not(.has-report) .upload-side { order:1; }
+  #drop:not(.has-report) .demo-preview { order:2; }
+  #drop:not(.has-report) .upload-intro h2 { max-width:24ch; }
+  #drop:not(.has-report) .upload-side { padding:1rem; }
+  .demo-preview { margin-top:1rem; }
+  .preview-events li { grid-template-columns:4.5rem 3rem minmax(0,1fr); font-size:.72rem; gap:.3rem; }
+  #report { display:block; }
+  .report-sidebar { position:static; display:flex; flex-direction:column; }
+  .report-sidebar > .summary { order:-1; }
+  .report-sidebar .summary .summary-error,
+  .report-sidebar .summary .summary-warning,
+  .report-sidebar .summary .summary-ok { font-size:1.35rem; }
+  .report-sidebar .report-nav { display:flex; flex-wrap:wrap; gap:.25rem; margin:.6rem 0 .9rem; }
+  .report-sidebar .report-nav button { flex:1 1 auto; min-height:44px; font-size:.8rem; }
+  .report-sidebar .report-nav button::after { display:none; }
+  .report-workspace .narrative { padding:.75rem; }
+  #drop.has-report .upload-side { grid-template-columns:1fr; }
+  #drop.has-report .actions { grid-row:2; }
+}

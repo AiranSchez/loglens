@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.5</span>
+          <h1>LogLens</h1><span class="version">v0.5.1</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -26,7 +26,17 @@
           <p class="eyebrow" data-en="Local log analyzer">Analizador local de logs</p>
           <h2 id="file-title" data-en="See what matters in your logs.">Entiende tus logs de un vistazo.</h2>
           <p data-en="Find errors, warnings and recurring activity. Explore the timeline without uploading your data to a server.">Detecta errores, avisos y actividad repetitiva. Explora la cronología sin enviar tus datos a ningún servidor.</p>
+          <div class="demo-preview">
+            <div class="preview-head"><span data-en="Synthetic example">Ejemplo ficticio</span><span>UTC</span></div>
+            <ol class="preview-events" aria-label="Ejemplo de cronología" data-en-aria="Example timeline">
+              <li><time>09:08:01</time><span class="preview-level" data-level="WARN">WARN</span><span>Queue response delayed</span></li>
+              <li><time>09:08:06</time><span class="preview-level" data-level="ERROR">ERROR</span><span>Connection timed out</span></li>
+              <li><time>09:08:25</time><span class="preview-level" data-level="INFO">INFO</span><span>Job completed after retry</span></li>
+            </ol>
+            <p class="preview-note" data-en="One incident, three signals. The original logs remain accessible.">Una incidencia, tres señales. Los registros originales siguen accesibles.</p>
+          </div>
         </div>
+        <div class="upload-side">
         <div class="upload-box">
           <div class="upload-instruction">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -52,6 +62,7 @@
           <button id="retry" type="button" hidden data-en="Restart engine">Reiniciar motor</button>
         </div>
         <p id="status" role="status" aria-live="polite">Iniciando motor…</p>
+        </div>
       </section>
       <details id="filters-panel" class="panel disclosure" hidden>
         <summary id="filters-title" data-en="Search filters">Filtros de búsqueda</summary>

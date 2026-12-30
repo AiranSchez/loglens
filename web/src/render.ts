@@ -96,17 +96,26 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   const navigation = element('nav')
   navigation.className = 'report-nav'
   navigation.setAttribute('aria-label', t('Navegación del informe', 'Report navigation'))
-  for (const [id, label] of [['story', t('Cronología', 'Timeline')], ['activity-graph', t('Gráficas', 'Charts')], ['analytics', t('Estadísticas', 'Statistics')], ['explorer-panel', t('Registros originales', 'Original records')]]) {
+  for (const [id, label] of [['story', t('Cronología', 'Timeline')], ['activity-graph', t('Gráficas', 'Charts')], ['analytics', t('Estadísticas', 'Statistics')], ['explorer-panel', t('Originales', 'Originals')]]) {
     const link = element('button', label)
     link.type = 'button'
+    link.setAttribute('aria-controls', id)
+    link.setAttribute('aria-label', label)
     link.addEventListener('click', () => {
       const target = root.querySelector<HTMLElement>('#' + id)
       if (target instanceof HTMLDetailsElement) target.open = true
-      target?.scrollIntoView({block:'start'})
+      if (target) { target.tabIndex = -1; target.scrollIntoView({block:'start'}); target.focus({preventScroll:true}) }
     })
     navigation.append(link)
   }
-  root.replaceChildren(summary(report), navigation, graph, narrative(report, {
+  const sidebar = element('aside')
+  sidebar.className = 'report-sidebar'
+  sidebar.setAttribute('aria-label', t('Resumen y navegación', 'Summary and navigation'))
+  const overviewSummary = summary(report)
+  sidebar.append(navigation, overviewSummary)
+  const workspace = element('div')
+  workspace.className = 'report-workspace'
+  const story = narrative(report, {
     open: line => { const button = action(t("Ver original", "View original"), () => select({storyDetail: line})); button.dataset.storyOriginal = String(line); return button },
     close: () => action(t("Cerrar original", "Close original"), () => select({storyDetail: 0})),
     group: line => action(t("Ver patrón", "View pattern"), () => select({group: line})),
@@ -116,7 +125,9 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
     page: (label, page, boundary) => action(label, () => select({storyPage: page}), boundary),
     scope: (label, mode, active) => { const button = action(label, () => select({storyMode: mode}), active); button.setAttribute("aria-pressed", String(active)); return button },
     expanded, otherOpen, detail: storyDetail ? report.detail : null, detailRaw: storyDetail ? report.detailRaw : null, detailRawTruncated: report.detailRawTruncated,
-  }))
+  })
+  workspace.append(story, graph)
+  root.replaceChildren(sidebar, workspace)
   const chartContainer = graph.querySelector<HTMLElement>('.activity-charts')
   if (chartContainer) disposeCharts = mountActivityCharts(chartContainer, report, selectBucket)
   const repeated = element('section')
@@ -136,9 +147,9 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   analytics.append(overview, split)
   const analyticsPanel = disclosure(t("Estadísticas: gráficas, incidencias por tipo y niveles", "Statistics: charts, incident types and levels"), analytics, analyticsOpen)
   analyticsPanel.id = "analytics"
-  root.append(analyticsPanel)
-  root.append(disclosure(t("Servicios", "Services"), counts(t("Servicios", "Services"), t("Servicio", "Service"), report.services, report.matched)))
-  root.append(disclosure(t("Todos los grupos · ", "All groups · ") + Math.min(20, report.groupCount) + t(" de ", " of ") + report.groupCount, report.groups.length ? table(t("Grupos · ", "Groups · ") + report.groups.length + t(" de ", " of ") + report.groupCount,
+  workspace.append(analyticsPanel)
+  workspace.append(disclosure(t("Servicios", "Services"), counts(t("Servicios", "Services"), t("Servicio", "Service"), report.services, report.matched)))
+  workspace.append(disclosure(t("Todos los grupos · ", "All groups · ") + Math.min(20, report.groupCount) + t(" de ", " of ") + report.groupCount, report.groups.length ? table(t("Grupos · ", "Groups · ") + report.groups.length + t(" de ", " of ") + report.groupCount,
     [t("Nivel", "Level"), t("Servicio", "Service"), t("Plantilla", "Template"), t("Coincidencias", "Matches"), t("Línea", "Line"), t("Primera UTC", "First UTC"), t("Última UTC", "Last UTC"), t("Acción", "Action")],
     report.groups.map(g => [g.level, g.service, g.template + (g.truncated ? t(" … (recortada)", " … (truncated)") : ''),
       g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—', action(t("Ver registros", "View records"), () => select({ group: g.sampleLine }))])) : empty(t("No hay grupos.", "No groups."))))
@@ -172,9 +183,9 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   }
   const explorerPanel = disclosure(t("Explorador de logs · ", "Log explorer · ") + report.rowCount + t(" registros", " records"), explorer, Boolean(wasExploring || report.groupLine || report.page || (!storyDetail && report.detail)))
   explorerPanel.id = 'explorer-panel'
-  root.append(explorerPanel)
+  workspace.append(explorerPanel)
   if (report.diagnostics.length) {
-    root.append(table(t("Ejemplos de avisos y descartes", "Examples of notices and rejected records"), [t("Diagnóstico", "Diagnostic"), t("Línea", "Line"), 'Byte'],
+    workspace.append(table(t("Ejemplos de avisos y descartes", "Examples of notices and rejected records"), [t("Diagnóstico", "Diagnostic"), t("Línea", "Line"), 'Byte'],
       report.diagnostics.map(d => [diagnosisName()[d.code], d.line ?? '—', d.byteOffset ?? '—'])))
   }
 }

@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.5.1 · 30 de diciembre de 2026
+
+- Iteración Hallmark Workbench: portada con fragmento de la demo y acción de importación independiente; diagnóstico en dos columnas con navegación y resumen lateral, cronología como área principal. Sin nuevos frameworks, dependencias ni cambios de motor.
+- Importación antes de la muestra en móviles; comprobado sin desbordamiento a 320, 375, 414, 768, 1280 y 1440 px en claro/oscuro. Datos de muestra exclusivamente sintéticos. Las gráficas y el explorador siguen integrados en el flujo.
+- Build correcto y 91 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 omitidas por diseño). Navegación por botón con foco en destino, demo offline, filtros y restauración de intervalo. CSV real de 1.000 registros: selección de 93 y regreso a 1.000.
+- Contraste calculado de texto, secundario, botón primario, WARN y ERROR sobre sus superficies: mínimo 5,40:1 en claro y 7,04:1 en oscuro. Sin datos reales versionados.
+
 ## V0.5.0 · 30 de diciembre de 2026
 
 - Rediseño de portada y área de diagnóstico, importación compacta, acceso directo a cronología, gráficas, estadísticas y originales. Interfaz y exportación Markdown ES/EN; cambio de idioma sin releer el archivo ni ejecutar el motor.

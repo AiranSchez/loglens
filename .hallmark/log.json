@@ -1,0 +1,12 @@
+[
+  {
+    "date": "2026-12-30",
+    "macrostructure": "Workbench",
+    "genre": "modern-minimal",
+    "theme": "Cobalt-inspired with existing teal tokens",
+    "enrichment": "none; actual synthetic demo records",
+    "nav": "N3 side rail",
+    "footer": "Ft2 inline",
+    "brief": "Log analyzer: prioritize event timeline and keep metrics and navigation alongside it"
+  }
+]

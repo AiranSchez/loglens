@@ -1,4 +1,4 @@
-# LogLens · 0.5.0
+# LogLens · 0.5.1
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -29,7 +29,7 @@ npm run preview
 ```
 
 Abre [http://127.0.0.1:4173/loglens/](http://127.0.0.1:4173/loglens/).
-Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (58 registros, una incidencia recuperada y 48 registros de rutina probable). El selector ES/EN cambia la interfaz y la descarga Markdown sin descartar el archivo ni volver a analizarlo. No se guarda el idioma ni los datos en almacenamiento persistente.
+La mesa de análisis da prioridad a la cronología; el resumen y los accesos a gráficas, estadísticas y originales permanecen en una columna lateral en pantallas amplias y se apilan en móviles. Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (58 registros, una incidencia recuperada y 48 registros de rutina probable). El selector ES/EN cambia la interfaz y la descarga Markdown sin descartar el archivo ni volver a analizarlo. No se guarda el idioma ni los datos en almacenamiento persistente.
 
 Para desarrollo, `npm run dev` usa el puerto 5173. Si cambias el motor,
 vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
