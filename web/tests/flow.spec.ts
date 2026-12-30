@@ -306,7 +306,8 @@ test('Métricas de importación: tiempo real, bytes UTF-8 y nueva sesión', asyn
   expect(Number.isFinite(Number(initial))).toBe(true)
   expect([1,2]).toContain(Number(await page.locator('#engine-time').getAttribute('data-executions')))
   const rate = await page.locator('#engine-throughput').getAttribute('data-rate')
-  expect(Number(rate)).toBeGreaterThan(0)
+  expect(Number(rate)).toBe(Number(initial) > 0 ? 2000 / Number(initial) : 0)
+  if (Number(initial) === 0) await expect(page.locator("#engine-throughput")).toHaveText("—")
   await expect(page.locator('#analysis-progress')).toBeHidden()
   await expect(page.locator('#last-query-time')).toBeHidden()
   await page.getByText('Filtros de búsqueda',{exact:true}).click()
@@ -599,4 +600,110 @@ test('V0.7: exact OperationId/GuidCode UUID match, other ID types separate', asy
   await expect(page.locator('.episode-state').filter({hasText:'ID sin pareja'})).toHaveCount(1)
   await page.setViewportSize({width:360,height:800})
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})
+
+test('V0.9: prioriza gravedad y permite investigar directamente patrón y pico', async ({ page }) => {
+  await ready(page)
+  const rows = [
+    ...Array.from({length: 8}, () => '2026-01-01T10:00:00Z WARN [api] Common warning'),
+    '2026-01-01T10:01:00Z FATAL [worker] Fatal failure',
+    '2026-01-01T10:01:01Z ERROR [api] Error failure',
+    '2026-01-01T10:01:02Z ERROR [api] Error failure',
+    '2026-01-01T10:02:00Z INFO [api] Completion',
+  ]
+  await choose(page, { name: 'priorities.log', contents: rows.join('\n') })
+  await expect(page.getByRole('status')).toContainText('12 coincidencias')
+  const priority = page.getByRole('region', {name:'Por dónde empezar'})
+  await expect(priority.locator('.priority-list strong')).toHaveText(['Fatal failure', 'Error failure', 'Common warning'])
+  await expect(priority.locator('.priority-source')).toContainText('api · 2 ERROR · 8 WARN')
+  await page.getByRole('button', {name:'Estadísticas',exact:true}).click()
+  const services = page.getByRole('table',{name:'Incidencias por servicio'})
+  await expect(services.getByRole('row').nth(1).getByRole('cell')).toHaveText(['api','0','2','8','11'])
+  await expect(services.getByRole('row').nth(2).getByRole('cell')).toHaveText(['worker','1','0','0','1'])
+  await page.getByRole('button', {name:'Cronología',exact:true}).click()
+  await expect(priority.locator('.priority-interval')).toContainText('1 FATAL · 2 ERROR')
+  await expect(priority.locator('.priority-interval time')).toContainText('10:01:00 UTC')
+  await priority.getByRole('button', {name:'Investigar patrón'}).first().click()
+  await expect(page.getByRole('table', {name:'Registros', exact:true})).toContainText('Fatal failure')
+  await expect(page.getByText('Registros 1–1 de 1')).toBeVisible()
+  await page.getByRole('button', {name:'Cronología', exact:true}).click()
+  await priority.getByRole('button', {name:'Investigar pico'}).click()
+  await expect(page.getByRole('status')).toContainText('3 coincidencias')
+  await expect(page.locator('#investigation')).toBeVisible()
+  await page.getByRole('button', {name:'Volver a la selección anterior'}).click()
+  await expect(page.getByRole('status')).toContainText('12 coincidencias')
+})
+
+test('V0.9: informe agregado sin datos originales; contexto explícito y HTML inerte', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text },
+    } })
+  })
+  await ready(page)
+  const secret = 'PRIVATE_MESSAGE_9287'
+  const service = 'PRIVATE_SERVICE_9827'
+  const date = '2026-01-01T10:37:59Z'
+  const name = 'PRIVATE_FILENAME_2876.jsonl'
+  const hostile = '<script src="https://example.invalid/x.js"></script>'
+  const contents = [
+    JSON.stringify({ timestamp:date, level:'ERROR', service, message:secret + ' ' + hostile + ' RequestId=SECRET_ID_2897' }),
+    JSON.stringify({ timestamp:date, level:'INFO', service, message:'unselected record' }),
+  ].join('\n')
+  await choose(page, {name, contents})
+  await expect(page.getByRole('status')).toContainText('2 coincidencias')
+  await page.getByText('Filtros de búsqueda', {exact:true}).click()
+  await page.getByLabel('Contiene').fill(secret)
+  await expect(page.getByRole('button', {name:'Informe compartible'})).toBeDisabled()
+  await page.getByRole('button', {name:'Aplicar filtros'}).click()
+  await expect(page.getByRole('status')).toContainText('1 coincidencia')
+  await page.getByRole('button', {name:'Informe compartible'}).click()
+  const dialog = page.getByRole('dialog')
+  const preview = dialog.locator('#brief-preview')
+  await expect(dialog).toBeVisible()
+  await expect(preview).toContainText('Selección filtrada · Solo cifras agregadas')
+  await expect(preview).toContainText('Registros en la selección')
+  await expect(preview).not.toContainText(secret)
+  await expect(preview).not.toContainText(service)
+  await dialog.getByRole('button', {name:'Copiar texto'}).click()
+  const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied)
+  expect(copied).toContain('Errores y críticos: 1')
+  for (const value of [secret,service,name,date,'SECRET_ID_2897','example.invalid']) expect(copied).not.toContain(value)
+  async function html() {
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', {name:'Descargar HTML'}).click()])
+    expect(file.suggestedFilename()).toBe('loglens-resumen.html')
+    return readFile(await file.path(), 'utf8')
+  }
+  const aggregate = await html()
+  for (const value of [secret,service,name,date,'SECRET_ID_2897','example.invalid']) expect(aggregate).not.toContain(value)
+  expect(aggregate).toContain("default-src 'none'")
+  await dialog.getByLabel('Incluir contexto:',{exact:false}).check()
+  await expect(dialog.locator('#brief-warning')).toBeVisible()
+  await expect(preview).toContainText(secret)
+  await expect(preview).toContainText(service)
+  await expect(preview.locator('script,img,a')).toHaveCount(0)
+  const detail = await html()
+  expect(detail).toContain(secret)
+  expect(detail).toContain('&lt;script')
+  expect(detail).not.toContain('<script')
+  expect(detail).not.toContain(name)
+  const artifact = await context.newPage()
+  const requests: string[] = []
+  artifact.on('request', request => requests.push(request.url()))
+  await artifact.setContent(detail)
+  await expect(artifact.locator('main')).toContainText(secret)
+  await expect(artifact.locator('script,img,a,iframe')).toHaveCount(0)
+  expect(requests).toHaveLength(0)
+  await artifact.close()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', {name:'Informe compartible'}).click()
+  await expect(dialog.locator('#brief-details')).not.toBeChecked()
+  await expect(preview).not.toContainText(secret)
+  await dialog.getByRole('button', {name:'Cerrar',exact:true}).click()
+  await page.getByRole('button', {name:'Switch to English'}).click()
+  await page.getByRole('button', {name:'Shareable report'}).click()
+  await expect(preview).toContainText('Filtered selection · Aggregate figures only')
+  await expect(preview).toContainText('Errors and critical')
+  await expect(preview).not.toContainText(secret)
 })

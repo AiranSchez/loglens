@@ -2,6 +2,16 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.9.0 · 30 de diciembre de 2026
+
+- Panel de prioridades: patrones ordenados por gravedad y frecuencia, fuente con más errores o advertencias e intervalo con más ERROR/FATAL y después WARN. Acceso directo al patrón y al intervalo, con restauración de filtros.
+- Recuentos exactos de WARN, ERROR y FATAL por servicio calculados en Blood sobre la selección completa (incluidos los registros sin fecha). La validación TypeScript comprueba que sus sumas coinciden con los niveles globales.
+- Vista previa de informe, copia de texto y descarga HTML autónoma sin scripts, peticiones externas, mensajes, identificadores, nombres ni fechas por defecto. El contexto es optativo y se desmarca en cada apertura; el HTML escapa los datos externos y aplica CSP. Markdown detallado sin cambios.
+- Verificación local del fichero real de 85 818 929 bytes y 55 000 registros: 168 ERROR, 1 508 WARN, 25 UNKNOWN y 0 descartes; fuente con 166 ERROR y 712 WARN, intervalo prioritario con 94 ERROR y 98 WARN. No se incluyeron datos originales, nombres ni identificadores reales en el repositorio.
+- Verificación visual de prioridades e informe a 360 y 1280 px, sin desbordamiento horizontal. Pruebas de navegación, filtros, copia, ausencia de datos originales por defecto, escape HTML, cambio de idioma y ausencia de solicitudes externas al abrir el informe.
+- Blood: 66/66 pruebas VM y nativo, check y lint correctos. Playwright: 118 pruebas superadas en Chromium, Firefox y WebKit (2 omitidas por diseño), incluidas las de ficheros grandes. Paridad completa con el informe V0.8 de la exportación real salvo los nuevos contadores por servicio.
+
+
 ## V0.8.0 · 30 de diciembre de 2026
 
 - Límite de 100 MiB y 500 000 registros, incluido el filtrado y la paginación. Clasificación mediante índices compactos y una sola colección de registros, con rutinas marcadas sin duplicar mensajes. Búfer inicial de salida de 512 KiB para evitar repetir análisis grandes.

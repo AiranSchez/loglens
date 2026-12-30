@@ -2,6 +2,7 @@ import { t, locale } from './i18n'
 import { element, findings, disclosure } from './dashboard'
 import { action, table, muted, type Select } from './report-ui'
 import { diagnosisName } from './markdown'
+import { affectedServices, serviceLabel } from './triage'
 import type { Count, Report } from './protocol'
 
 const number = (n: number) => n.toLocaleString(locale())
@@ -94,6 +95,13 @@ export function statistics(report: Report, select: Select): HTMLElement {
   distributions.className = 'stat-distributions'
   distributions.append(ranked(t('Niveles','Levels'),report.levels,report.matched,true), ranked(t('Servicios','Services'),report.services,report.matched))
   section.append(distributions)
+  const affected = affectedServices(report)
+  if (affected.length) {
+    const serviceTable = disclosure(t('Incidencias por servicio · ', 'Incidents by service · ') + affected.length,
+      table(t('Incidencias por servicio', 'Incidents by service'), [t('Servicio', 'Service'), 'FATAL', 'ERROR', 'WARN', t('Total de registros', 'Total records')],
+        affected.map(s => [serviceLabel(s.name), s.fatal, s.error, s.warn, s.count])), true)
+    section.append(serviceTable)
+  }
   const known = findings(report,line=>action(t('Investigar','Investigate'),()=>select({group:line})))
   section.append(known,repeated(report,select))
   const groups = disclosure(t('Todos los grupos · ','All groups · ') + Math.min(20,report.groupCount) + t(' de ',' of ') + report.groupCount,

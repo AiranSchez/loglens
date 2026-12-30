@@ -32,6 +32,9 @@ struct DomainError {
 struct Count { name: str, count: u64 }
 
 @derive(std.Json)
+struct ServiceDistribution { name: str, count: u64, warn: u64, error: u64, fatal: u64 }
+
+@derive(std.Json)
 struct Group {
     level: str
     service: str
@@ -112,7 +115,7 @@ struct Report {
     undated: u64 = 0
     httpDerived: u64 = 0
     levels: Vec<Count>
-    services: Vec<Count> = Vec.new()
+    services: Vec<ServiceDistribution> = Vec.new()
     groups: Vec<Group> = Vec.new()
     groupCount: u64 = 0
     timeline: Vec<Bucket> = Vec.new()

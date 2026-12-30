@@ -22,7 +22,7 @@ fn start_report(format: str) -> Report {
     Report { format: format.clone(), levels }
 }
 
-struct ServiceCount { name: str, total: u64, matched: u64 }
+struct ServiceCount { name: str, total: u64, matched: u64, warn: u64 = 0, error: u64 = 0, fatal: u64 = 0 }
 
 struct Filter {
     level: str
@@ -109,17 +109,23 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
         }
     }
     let increment: u64 = if hit { 1 } else { 0 }
+    let warn: u64 = if hit && event.level == "WARN" { 1 } else { 0 }
+    let error: u64 = if hit && event.level == "ERROR" { 1 } else { 0 }
+    let fatal: u64 = if hit && event.level == "FATAL" { 1 } else { 0 }
     for entry in mut analysis.services {
         if entry.name == event.service {
             entry.total = entry.total + 1
             entry.matched = entry.matched + increment
+            entry.warn = entry.warn + warn
+            entry.error = entry.error + error
+            entry.fatal = entry.fatal + fatal
             return
         }
     }
     if analysis.services.len() == 256 {
         fail limit("services", .Some(event.line), .Some(offset))
     }
-    analysis.services.push(ServiceCount { name: event.service.clone(), total: 1, matched: increment })
+    analysis.services.push(ServiceCount { name: event.service.clone(), total: 1, matched: increment, warn, error, fatal })
 }
 
 fn compare_service(a: ServiceCount, b: ServiceCount) -> std.Ordering {
@@ -146,7 +152,7 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     }
     analysis.services.sort_by(compare_service)
     for entry in analysis.services {
-        analysis.report.services.push(Count { name: entry.name.clone(), count: entry.matched })
+        analysis.report.services.push(ServiceDistribution { name: entry.name.clone(), count: entry.matched, warn: entry.warn, error: entry.error, fatal: entry.fatal })
     }
     analysis.report.firstUtc = match analysis.first { .Some(ns) => .Some(utc(ns)), .None => .None }
     analysis.report.lastUtc = match analysis.last { .Some(ns) => .Some(utc(ns)), .None => .None }

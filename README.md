@@ -1,4 +1,4 @@
-# LogLens · 0.8.0
+# LogLens · 0.9.0
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -210,3 +210,24 @@ La prueba de navegador usa 100 MiB en Chromium y 10 MiB en Firefox/WebKit;
 para comprobar el máximo en los tres, ejecuta
 `LOGLENS_BENCH_MAX=1 npm test -- --grep 'V0.8: ficheros grandes' --workers=1`.
 Las muestras de rendimiento son sintéticas y no se guardan en el repositorio.
+
+## Diagnóstico e informe compartible (0.9)
+
+La cronología comienza con los patrones prioritarios: FATAL antes que ERROR
+y WARN, y dentro de cada gravedad por frecuencia. Cada patrón abre sus
+registros originales. El intervalo prioritario se ordena por el número de
+ERROR/FATAL y después WARN; puedes acotar la investigación a ese periodo.
+Blood calcula los recuentos exactos de FATAL, ERROR y WARN por servicio en
+toda la selección, incluidos registros sin fecha. La distribución indica
+señales para revisar, no una causa raíz ni una medición de disponibilidad.
+
+El botón **Informe compartible** abre una vista previa del resumen que puedes
+copiar como texto o descargar como HTML autónomo e imprimible. Por defecto,
+solo incluye cifras agregadas: no exporta mensajes, IDs, nombres de
+servicios, nombres de fichero, valores de filtros ni fechas exactas. Estas
+cifras también pueden ser confidenciales. Si marcas **Incluir contexto**,
+se añaden nombres de fuentes, plantillas prioritarias y periodos; pueden
+contener información sensible. Revisa la vista previa antes de compartir.
+La opción se desmarca al volver a abrir. El informe HTML no incorpora
+JavaScript ni recursos externos. La descarga Markdown detallada sigue
+disponible y no cambia su formato.

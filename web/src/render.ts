@@ -64,6 +64,7 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   const workspace = element('div')
   workspace.className = 'report-workspace'
   const story = narrative(report, {
+    select,
     open: line => { const button = action(t("Ver original", "View original"), () => select({storyDetail: line})); button.dataset.storyOriginal = String(line); return button },
     close: () => action(t("Cerrar original", "Close original"), () => select({storyDetail: 0})),
     group: line => action(t("Ver patrón", "View pattern"), () => select({group: line})),

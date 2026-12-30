@@ -13,6 +13,7 @@ export interface Filters {
 export type StoryMode = "all" | "incidents" | "auto"
 export interface Query extends Filters { version: 1; format: Format; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; page: number; detailLine: number; storyPage: number; storyMode: StoryMode }
 export interface Count { name: string; count: number }
+export interface ServiceDistribution extends Count { warn: number; error: number; fatal: number }
 export interface Group {
   level: string; service: string; template: string; truncated: boolean
   count: number; sampleLine: number; firstUtc: string | null; lastUtc: string | null
@@ -34,7 +35,7 @@ export interface Diagnosis { code: string; line: number | null; byteOffset: numb
 export interface Report {
   version: 1; ok: true; format: Format
   accepted: number; rejected: number; matched: number; undated: number; httpDerived: number
-  levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
+  levels: Count[]; services: ServiceDistribution[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; volumeMedian: number; volumePeakCount: number; volumePeaks: Bucket[]; durationReviewCount: number; durationReviews: DurationReview[]; diagnostics: Diagnosis[]; warningCount: number
   rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
   coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]; findingCount: number
@@ -105,6 +106,12 @@ export function parseResult(value: unknown, format: Format): Result {
       !counts(value.services, 256) || value.services.length < 1 ||
       new Set(value.services.map(({ name }) => name)).size !== value.services.length ||
       sum(value.services) !== matched) throw bad()
+  const services = value.services as unknown as Record<string, unknown>[]
+  const levelCounts = value.levels
+  const serviceLevels = ["warn", "error", "fatal"] as const
+  if (!services.every(s => serviceLevels.every(key => uint(s[key], Number(s.count))) &&
+      serviceLevels.reduce((total, key) => total + Number(s[key]), 0) <= Number(s.count)) ||
+      serviceLevels.some((key, i) => services.reduce((total, s) => total + Number(s[key]), 0) !== levelCounts[i + 3].count)) throw bad()
 
   if (!Array.isArray(value.groups) || value.groups.length !== Math.min(20, groupCount) ||
       !value.groups.every(group => record(group) && level(group.level) &&

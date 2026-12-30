@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.8.0</span>
+          <h1>LogLens</h1><span class="version">v0.9.0</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -88,7 +88,10 @@
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="results-head">
           <div><p class="eyebrow" data-en="Analysis">Análisis</p><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
-          <button id="download" type="button" disabled data-en="Download Markdown">Descargar Markdown</button>
+          <div class="actions report-export">
+            <button id="brief-open" type="button" class="primary" disabled data-en="Shareable report">Informe compartible</button>
+            <button id="download" type="button" disabled data-en="Download Markdown">Descargar Markdown</button>
+          </div>
         </div>
         <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" data-en-aria="Import performance" hidden>
           <dl>
@@ -118,6 +121,21 @@
         <p id="previous-result" class="muted" hidden data-en="Showing the last confirmed result. Apply valid filters to update it.">Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
         <div id="report"></div>
       </section>
+      <dialog id="brief-dialog" aria-labelledby="brief-title">
+        <div class="brief-header">
+          <h2 id="brief-title" data-en="Shareable report">Informe compartible</h2>
+          <button id="brief-close" type="button" data-en="Close">Cerrar</button>
+        </div>
+        <p class="muted" data-en="Review what will be included. By default, only aggregate figures are exported.">Revisa qué vas a incluir. Por defecto solo se exportan cifras agregadas.</p>
+        <label class="brief-option"><input type="checkbox" id="brief-details"><span data-en="Include context: dates, service names and priority patterns">Incluir contexto: fechas, nombres de servicios y patrones prioritarios</span></label>
+        <p id="brief-warning" class="brief-warning" hidden data-en="Context may contain sensitive information, including identifiers. Review before sharing.">El contexto puede contener información sensible, incluidos identificadores. Revisa antes de compartir.</p>
+        <div id="brief-preview"></div>
+        <div class="actions brief-actions">
+          <button id="brief-copy" type="button" data-en="Copy text">Copiar texto</button>
+          <button id="brief-download" type="button" class="primary" data-en="Download HTML">Descargar HTML</button>
+          <small id="brief-status" aria-live="polite"></small>
+        </div>
+      </dialog>
       <footer class="app-footer"><span>LogLens · Blood / WebAssembly</span><span data-en="Your files stay in your browser.">Tus archivos se quedan en tu navegador.</span></footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

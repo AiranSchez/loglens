@@ -81,3 +81,15 @@ test "Límites exactos: campo y anchura CSV" {
     assert domain_for("${cols}\na${values}", base) == "OK"
     assert domain_for("${cols},otra\na${values},x", base) == "LIMIT"
 }
+
+test "Incidencias exactas por servicio incluyen registros sin fecha y respetan filtros" {
+    let report = analyze(reference_text(), text_query())?
+    let api = report.services.get(0)?
+    let cola = report.services.get(1)?
+    assert api.name == "api" && api.count == 3 && api.error == 2 && api.warn == 0 && api.fatal == 0
+    assert cola.name == "cola" && cola.count == 2 && cola.error == 1 && cola.warn == 1 && cola.fatal == 0
+    let filtered = analyze(reference_text(), filter_json("WARN", "", "", "", ""))?
+    assert (filtered.services.get(0)?).error == 0
+    let filtered_cola = filtered.services.get(1)?
+    assert filtered_cola.count == 1 && filtered_cola.warn == 1 && filtered_cola.error == 0
+}

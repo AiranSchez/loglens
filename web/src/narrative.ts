@@ -1,5 +1,7 @@
 import { t, locale } from './i18n'
 import {element, disclosure} from './dashboard'
+import { priorityOverview } from './triage'
+import type { Select } from './report-ui'
 import type {LogRow, Report, StoryEntry, StoryStep, InvestigationWindow} from './protocol'
 
 const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n)
@@ -23,6 +25,7 @@ interface StoryActions {
   detail: LogRow | null
   detailRaw: string | null
   detailRawTruncated: boolean
+  select: Select
 }
 
 function duration(entry: StoryEntry): string {
@@ -201,6 +204,8 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
   section.id = 'story'
   section.className = 'table-panel narrative'
   section.append(element('h3',t("Qué ha pasado", "What happened")))
+  const priorities = priorityOverview(report, actions.select)
+  if (priorities) section.append(priorities)
   const remainder = report.matched - report.routineCount
   const pct = report.matched ? 100 * report.routineCount / report.matched : 0
   const stats = element('div')
@@ -262,24 +267,6 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
         }
         section.append(overview)
         if (report.storySingleIdIncidents || report.storyUnlinkedIncidents) section.append(element('small',fmt(report.storySingleIdIncidents) + t(' ID sin pareja · ', ' IDs without match · ') + fmt(report.storyUnlinkedIncidents) + t(' sin identificador', ' without identifier')))
-      }
-      if (report.findings.length) {
-        const overview = element('div')
-        overview.className = 'incident-overview'
-        overview.append(element('h4',t("Qué se repite en las incidencias", "Recurring incidents")))
-        const types = element('ul')
-        const sorted = [...report.findings].sort((a,b) => b.group.count - a.group.count)
-        for (const finding of sorted.slice(0,3)) {
-          const item = element('li')
-          const badge = element('strong',fmt(finding.group.count) + '×')
-          badge.dataset.level = finding.group.level
-          const text = element('span',finding.sample.split(/\s+EventName\s*[=:]/i)[0])
-          item.append(badge,text)
-          types.append(item)
-        }
-        overview.append(types)
-        if (report.findingCount > 3) overview.append(element('small',t("Más tipos disponibles en las estadísticas.", "More types in the statistics.")))
-        section.append(overview)
       }
       if (visibleCount) {
         const hint = element('p',t("Grupos con errores, críticos o advertencias. Los recuentos no equivalen a incidencias físicas independientes.", "Groups with errors, critical records or warnings. Counts do not represent independent physical incidents."))

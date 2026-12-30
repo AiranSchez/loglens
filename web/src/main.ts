@@ -3,6 +3,7 @@ import { statusCopy, investigationCopy } from './status-copy'
 import { demoFile } from './demo'
 import './styles.css'
 import { formatName, markdown } from './markdown'
+import { buildBrief, renderBrief, briefText, briefHtml, type Brief } from './brief'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
   type Query, type Reply, type Report, type StoryMode, type EngineTiming, type Filters, type InvestigationWindow } from './protocol'
 import { disposeActivityCharts, renderReport } from './render'
@@ -31,6 +32,13 @@ const clear = byId<HTMLButtonElement>('clear')
 const cancel = byId<HTMLButtonElement>('cancel')
 const retry = byId<HTMLButtonElement>('retry')
 const download = byId<HTMLButtonElement>('download')
+const briefOpen = byId<HTMLButtonElement>('brief-open')
+const briefDialog = byId<HTMLDialogElement>('brief-dialog')
+const briefDetails = byId<HTMLInputElement>('brief-details')
+const briefPreview = byId('brief-preview')
+const briefWarning = byId('brief-warning')
+const briefStatus = byId('brief-status')
+let currentBrief: Brief | undefined
 const results = byId('results')
 const view = byId('report')
 const previousResult = byId('previous-result')
@@ -157,6 +165,8 @@ function updateControls(): void {
   const stale = working || failed || filtersChanged()
   previousResult.hidden = !report || !stale
   download.disabled = !report || stale || downloadError
+  briefOpen.disabled = !report || stale
+  if (briefOpen.disabled && briefDialog.open) briefDialog.close()
   view.querySelectorAll<HTMLButtonElement>('[data-explorer]').forEach(button => {
     button.disabled = working || stale || failed || button.dataset.boundary === 'true'
   })
@@ -191,6 +201,9 @@ function discard(keepAlive = false): void {
 }
 
 function clearReport(): void {
+  if (briefDialog.open) briefDialog.close()
+  currentBrief = undefined
+  briefPreview.replaceChildren()
   lastTiming = undefined
   metrics.hidden = true
   investigation = undefined
@@ -621,24 +634,78 @@ clear.addEventListener('click', () => reset('Vista limpia. Selecciona un archivo
 cancel.addEventListener('click', () => reset('Análisis cancelado. Selecciona otro archivo.', false))
 retry.addEventListener('click', () => reset('Motor listo. Selecciona un archivo.', false))
 
+function downloadFile(contents: string, mime: string, name: string): void {
+  releaseDownload()
+  const url = URL.createObjectURL(new Blob([contents], { type: mime }))
+  downloadURL = url
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => { if (downloadURL === url) releaseDownload() }, 1000)
+}
+
 download.addEventListener('click', () => {
   if (download.disabled || !report || !applied) return
-  releaseDownload()
   try {
-    const url = URL.createObjectURL(new Blob([markdown(report, applied)], { type: 'text/markdown;charset=utf-8' }))
-    downloadURL = url
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'loglens.md'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => { if (downloadURL === url) releaseDownload() }, 1000)
+    downloadFile(markdown(report, applied), 'text/markdown;charset=utf-8', 'loglens.md')
   } catch {
-    downloadError = true
     releaseDownload()
+    downloadError = true
     announce('No se pudo preparar la descarga.', true)
     updateControls()
+  }
+})
+
+function refreshBrief(): void {
+  if (!report || !applied || briefOpen.disabled) return
+  currentBrief = buildBrief(report, applied, briefDetails.checked)
+  briefWarning.hidden = !briefDetails.checked
+  briefPreview.dataset.context = String(briefDetails.checked)
+  briefStatus.textContent = ''
+  renderBrief(briefPreview, currentBrief)
+}
+
+briefOpen.addEventListener('click', () => {
+  if (briefOpen.disabled) return
+  briefDetails.checked = false
+  refreshBrief()
+  briefDialog.showModal()
+})
+briefDetails.addEventListener('change', refreshBrief)
+byId('brief-close').addEventListener('click', () => briefDialog.close())
+briefDialog.addEventListener('close', () => {
+  if (briefDialog.open) return
+  currentBrief = undefined
+  briefPreview.replaceChildren()
+  briefStatus.textContent = ''
+})
+byId('brief-copy').addEventListener('click', async () => {
+  const brief = currentBrief
+  if (!brief || !briefDialog.open) return
+  try {
+    await navigator.clipboard.writeText(briefText(brief))
+    if (currentBrief === brief) briefStatus.textContent = t('Copiado.', 'Copied.')
+  } catch {
+    if (currentBrief !== brief) return
+    const range = document.createRange()
+    range.selectNodeContents(briefPreview)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    briefStatus.textContent = t('No se pudo copiar. El informe se ha seleccionado para copiarlo manualmente.', 'Could not copy. The report is selected for manual copying.')
+  }
+})
+byId('brief-download').addEventListener('click', () => {
+  if (!currentBrief || !briefDialog.open) return
+  try {
+    downloadFile(briefHtml(currentBrief), 'text/html;charset=utf-8', 'loglens-resumen.html')
+    briefStatus.textContent = t('Informe preparado.', 'Report prepared.')
+  } catch {
+    releaseDownload()
+    briefStatus.textContent = t('No se pudo preparar la descarga.', 'Could not prepare the download.')
   }
 })
 
