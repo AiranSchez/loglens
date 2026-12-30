@@ -1,4 +1,4 @@
-# LogLens · 0.9.1
+# LogLens · 0.9.2
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -238,3 +238,10 @@ altura adaptable al contenido. Se renderiza con Canvas 2D local, sin
 servicios, fuentes remotas ni capturas del navegador. Mantiene la selección
 de contexto y las mismas garantías del resumen textual; los datos externos
 solo se dibujan como texto. El informe como texto y HTML sigue disponible.
+
+La imagen usa el diseño **Pulse**: fondo oscuro, distribución proporcional
+por niveles (otros, WARN y ERROR/FATAL), barra de rutina probable,
+intervalo prioritario y patrones. Las gráficas se basan en los recuentos
+exactos de la selección, también cuando no hay coincidencias. La demo
+se identifica explícitamente como datos ficticios. El modo agregado sigue
+sin exportar nombres, tiempos, identificadores ni mensajes originales.

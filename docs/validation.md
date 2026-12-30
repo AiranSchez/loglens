@@ -2,6 +2,14 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.9.2 · 30 de diciembre de 2026
+
+- Informe PNG con la dirección visual Pulse elegida: distribución circular por nivel, barra de rutina probable, intervalo prioritario y patrones. Los gráficos reciben contadores exactos, sin derivarlos de cadenas formateadas. Selección vacía con gráfico neutral.
+- La exportación mantiene el control de contexto y el marcado explícito de datos ficticios en la demo. No cambia el procesamiento Blood ni el formato HTML.
+- Verificación visual de la demo (1 520 × 2 144 px con contexto) y vista previa sin desbordamiento a 320, 375, 414, 768 y 1 280 px. Exportación local comprobada también con la muestra real de 55 000 registros, sin versionar ni compartir los datos.
+- Blood: 66/66 pruebas VM y nativo, check y lint correctos. Playwright: 124 pruebas superadas en Chromium, Firefox y WebKit (2 omitidas por diseño); proporciones de los arcos y barra verificadas, imagen idéntica a la vista previa y contexto privado por defecto.
+
+
 ## V0.9.1 · 30 de diciembre de 2026
 
 - Informe compartible como PNG: vista previa y exportación del mismo lienzo, 1 520 px de ancho y altura adaptable con ajuste de palabras largas y caracteres Unicode. Sin dependencias ni recursos externos.

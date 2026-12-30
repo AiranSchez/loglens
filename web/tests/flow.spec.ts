@@ -734,7 +734,7 @@ test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({
   const aggregateText = await drawn()
   expect(aggregateText).toContain('Solo cifras agregadas')
   expect(aggregateText).toContain('Errores y críticos')
-  for (const value of [secret,service,date,'PRIVATE_FILE']) expect(aggregateText).not.toContain(value)
+  for (const value of [secret,service,date,'2026-01-01','PRIVATE_FILE']) expect(aggregateText).not.toContain(value)
   async function png() {
     const [file] = await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'Descargar imagen'}).click()])
     expect(file.suggestedFilename()).toBe('loglens-resumen.png')
@@ -766,6 +766,7 @@ test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({
   await expect(dialog.locator('#brief-warning')).toBeVisible()
   expect(await drawn()).toContain(secret)
   expect(await drawn()).toContain(service)
+  expect(await drawn()).toContain('2026-01-01')
   const context = await png()
   expect(context.equals(aggregate)).toBe(false)
   expect(context.readUInt32BE(20)).toBeGreaterThan(aggregate.readUInt32BE(20))
@@ -779,4 +780,52 @@ test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({
   await page.getByRole('button',{name:'Shareable report'}).click()
   expect(await drawn()).toContain('Aggregate figures only')
   await expect(page.getByRole('button',{name:'Download image'})).toBeEnabled()
+})
+
+test('V0.9.2: Pulse representa las proporciones reales y la selección vacía', async ({ page }) => {
+  await page.addInitScript(() => {
+    const arc = CanvasRenderingContext2D.prototype.arc
+    const rect = CanvasRenderingContext2D.prototype.fillRect
+    const state = { arcs: [] as number[], bars: [] as number[] }
+    Object.defineProperty(window,'pulseGeometry',{value:state})
+    CanvasRenderingContext2D.prototype.arc = function (...args) {
+      if (this.canvas.id === 'brief-image') state.arcs.push(args[4] - args[3])
+      return Reflect.apply(arc, this, args)
+    }
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      if (this.canvas.id === 'brief-image' && args[3] === 7) state.bars.push(args[2])
+      return Reflect.apply(rect, this, args)
+    }
+  })
+  await ready(page)
+  await page.getByRole('button', {name:'Probar demo'}).click()
+  await expect(page.getByRole('status')).toContainText('58 coincidencias')
+  await page.getByRole('button', {name:'Informe compartible'}).click()
+  await expect(page.locator('#brief-image')).toBeVisible()
+  const geometry = () => page.evaluate(() => (window as unknown as {pulseGeometry:{arcs:number[];bars:number[]}}).pulseGeometry)
+  const first = await geometry()
+  await expect(page.locator('#brief-preview')).toContainText('Datos ficticios')
+  expect(first.arcs).toHaveLength(4)
+  expect(first.arcs[0]).toBeCloseTo(2*Math.PI)
+  expect(first.arcs[1]).toBeCloseTo(55/58*2*Math.PI)
+  expect(first.arcs[2]).toBeCloseTo(2/58*2*Math.PI)
+  expect(first.arcs[3]).toBeCloseTo(1/58*2*Math.PI)
+  expect(first.bars).toHaveLength(2)
+  expect(first.bars[1]/first.bars[0]).toBeCloseTo(48/58)
+  await page.keyboard.press('Escape')
+  await page.getByText('Filtros de búsqueda', {exact:true}).click()
+  await page.getByLabel('Contiene').fill('absent-in-any-demo-row')
+  await page.getByRole('button', {name:'Aplicar filtros'}).click()
+  await expect(page.getByRole('status')).toContainText('0 coincidencias')
+  await page.evaluate(() => {
+    const state = (window as unknown as {pulseGeometry:{arcs:number[];bars:number[]}}).pulseGeometry
+    state.arcs.length=0;state.bars.length=0
+  })
+  await page.getByRole('button', {name:'Informe compartible'}).click()
+  await expect(page.locator('#brief-image')).toBeVisible()
+  const empty = await geometry()
+  expect(empty.arcs).toHaveLength(1)
+  expect(empty.arcs[0]).toBeCloseTo(2*Math.PI)
+  expect(empty.bars).toHaveLength(1)
+  await expect(page.getByRole('button',{name:'Descargar imagen'})).toBeEnabled()
 })

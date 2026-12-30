@@ -586,6 +586,6 @@ input[type="file"]::file-selector-button { font:inherit; font-weight:650; paddin
   #brief-preview[data-context="true"] dd { text-align:left; }
 }
 
-#brief-image { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:.35rem; background:white; }
+#brief-image { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:.35rem; background:#0d1d25; }
 .brief-textual { margin:.6rem 0; }
 .brief-textual summary { cursor:pointer; min-height:44px; padding:.6rem 0; font-size:.85rem; font-weight:600; }

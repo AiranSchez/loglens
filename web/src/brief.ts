@@ -4,19 +4,28 @@ import { fmt, intervalCounts, priorityFindings, priorityInterval, utcLabel, affe
 import type { Query, Report } from './protocol'
 
 interface BriefSection { heading: string; rows: [string, string][] }
-export interface Brief { title: string; subtitle: string; sections: BriefSection[]; note: string }
+interface BriefPattern { label: string; level: string; count: string; service?: string; template?: string }
+interface BriefPeak { label: string; counts: string; duration: string; time?: string; fatal: number; error: number; warn: number }
+export interface Brief {
+  title: string; subtitle: string; sections: BriefSection[]; note: string
+  metrics: { total: number; errors: number; warnings: number; routine: number }
+  period?: string
+  source?: [string, string]
+  patterns: BriefPattern[]
+  peak?: BriefPeak
+}
 
 const count = (report: Report, level: string) => report.levels.find(item => item.name === level)?.count ?? 0
 const row = (name: string, value: number): [string, string] => [name, fmt(value)]
 
-export function buildBrief(report: Report, query: Query, details: boolean): Brief {
+export function buildBrief(report: Report, query: Query, details: boolean, demo = false): Brief {
   const selected = Boolean(query.level || query.service || query.contains || query.fromUtc || query.toUtc)
   const errors = count(report, 'ERROR') + count(report, 'FATAL')
   const warnings = count(report, 'WARN')
   const unknown = count(report, 'UNKNOWN')
   const title = t('LogLens · Informe de análisis', 'LogLens · Analysis report')
   const scope = selected ? t('Selección filtrada', 'Filtered selection') : t('Archivo completo', 'Full file')
-  const subtitle = scope + ' · ' + (details ? t('Con contexto', 'With context') : t('Solo cifras agregadas', 'Aggregate figures only'))
+  const subtitle = (demo ? t('Demo · Datos ficticios · ', 'Demo · Synthetic data · ') : '') + scope + ' · ' + (details ? t('Con contexto', 'With context') : t('Solo cifras agregadas', 'Aggregate figures only'))
   const result: BriefSection = {
     heading: t('Resultado', 'Result'),
     rows: [
@@ -38,7 +47,8 @@ export function buildBrief(report: Report, query: Query, details: boolean): Brie
     ],
   }
   if (report.httpDerived) quality.rows.push(row(t('Niveles HTTP inferidos (no emitidos por la app)', 'Inferred HTTP levels (not app-emitted)'), report.httpDerived))
-  if (details && report.firstUtc && report.lastUtc) quality.rows.push([t('Periodo de la selección', 'Selection period'), utcLabel(report.firstUtc) + ' → ' + utcLabel(report.lastUtc)])
+  const period = details && report.firstUtc && report.lastUtc ? utcLabel(report.firstUtc) + ' → ' + utcLabel(report.lastUtc) : undefined
+  if (period) quality.rows.push([t('Periodo de la selección', 'Selection period'), period])
   const correlations: BriefSection = {
     heading: t('Incidencias y correlación', 'Incidents and correlation'),
     rows: [
@@ -48,18 +58,26 @@ export function buildBrief(report: Report, query: Query, details: boolean): Brie
       row(t('Grupos con recuperación observada', 'Groups with recovery observed'), report.storyRecoveredCount),
     ],
   }
+  const patterns: BriefPattern[] = priorityFindings(report).map(({ group }, i) => ({
+    label: t('Patrón ', 'Pattern ') + (i + 1) + ' · ' + group.level,
+    level: group.level,
+    count: fmt(group.count) + (group.count === 1 ? t(' registro', ' record') : t(' registros', ' records')),
+    ...(details ? { service: group.service, template: group.template + (group.truncated ? '…' : '') } : {}),
+  }))
   const priority: BriefSection = {
     heading: t('Prioridades de revisión', 'Review priorities'),
-    rows: priorityFindings(report).map(({ group }, i) => [
-      t('Patrón ', 'Pattern ') + (i + 1) + ' · ' + group.level,
-      fmt(group.count) + (group.count === 1 ? t(' registro', ' record') : t(' registros', ' records')) + (details ? ' · ' + group.service + ' · ' + group.template + (group.truncated ? '…' : '') : ''),
-    ]),
+    rows: patterns.map(pattern => [pattern.label, pattern.count + (details ? ' · ' + pattern.service + ' · ' + pattern.template : '')]),
   }
-  const source = affectedServices(report)[0]
-  if (source) priority.rows.unshift([sourcePriorityLabel(source), (details ? serviceLabel(source.name) + " · " : "") + intervalCounts(source)])
-  const peak = priorityInterval(report)
-  if (peak) priority.rows.push([t('Intervalo prioritario', 'Priority interval'),
-    intervalCounts(peak) + ' · ' + report.bucketMinutes + ' min' + (details ? ' · ' + utcLabel(peak.startUtc) : '')])
+  const affected = affectedServices(report)[0]
+  const source: [string, string] | undefined = affected ? [sourcePriorityLabel(affected), (details ? serviceLabel(affected.name) + ' · ' : '') + intervalCounts(affected)] : undefined
+  if (source) priority.rows.unshift(source)
+  const bucket = priorityInterval(report)
+  const peak: BriefPeak | undefined = bucket ? {
+    label: t('Intervalo prioritario', 'Priority interval'),
+    counts: intervalCounts(bucket), duration: report.bucketMinutes + ' min', fatal: bucket.fatal, error: bucket.error, warn: bucket.warn,
+    ...(details ? { time: utcLabel(bucket.startUtc) } : {}),
+  } : undefined
+  if (peak) priority.rows.push([peak.label, peak.counts + ' · ' + peak.duration + (peak.time ? ' · ' + peak.time : '')])
   const sections = [result, quality, correlations]
   if (priority.rows.length) sections.push(priority)
   else sections.push({
@@ -70,7 +88,7 @@ export function buildBrief(report: Report, query: Query, details: boolean): Brie
   })
   const note = t('Recuentos de registros y grupos, no de incidentes físicos independientes. Una recuperación exige evidencia explícita. El archivo puede ser parcial y la ausencia de errores registrados no demuestra ausencia de fallos.',
     'Counts represent records and groups, not independent physical incidents. Recovery requires explicit evidence. The file may be partial; the absence of recorded errors does not prove there were no failures.')
-  return { title, subtitle, sections, note }
+  return { title, subtitle, sections, note, metrics: { total: report.matched, errors, warnings, routine: report.routineCount }, period, source, patterns, peak }
 }
 
 export function renderBrief(root: HTMLElement, brief: Brief): void {

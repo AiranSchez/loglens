@@ -676,13 +676,13 @@ function clearBriefImage(): void {
 
 function refreshBrief(): void {
   if (!report || !applied || briefOpen.disabled) return
-  currentBrief = buildBrief(report, applied, briefDetails.checked)
+  currentBrief = buildBrief(report, applied, briefDetails.checked, source === demoSource?.file)
   briefWarning.hidden = !briefDetails.checked
   briefPreview.dataset.context = String(briefDetails.checked)
   briefStatus.textContent = ''
   renderBrief(briefPreview, currentBrief)
   try {
-    renderBriefImage(briefCanvas, currentBrief, briefDetails.checked)
+    renderBriefImage(briefCanvas, currentBrief)
     briefCanvas.hidden = false
     briefPngButton.disabled = false
   } catch {
