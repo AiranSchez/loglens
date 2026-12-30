@@ -10,6 +10,29 @@ import type { Bucket, Query, Report } from './protocol'
 
 type Target = 'priority-panel' | 'story' | 'activity-graph' | 'analytics' | 'explorer-panel'
 
+const navPaths: Record<Target, string> = {
+  'priority-panel': 'M3 6h14M3 10h10M3 14h14M16 9v2M16 13h.01',
+  story: 'M5 3v14M8 5h8M8 10h6M8 15h8M5 5h.01M5 10h.01M5 15h.01',
+  'activity-graph': 'M3 3v14h14M6 13V9M10 13V5M14 13V8',
+  analytics: 'M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z',
+  'explorer-panel': 'M5 3h7l4 4v10H5zM12 3v4h4M8 10h5M8 13h5',
+}
+
+function navIcon(target: Target): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.6')
+  svg.setAttribute('stroke-linecap','round')
+  svg.setAttribute('stroke-linejoin','round')
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d', navPaths[target])
+  svg.append(path)
+  return svg
+}
+
 export function showReportTarget(root: HTMLElement, target: Target, focus = false): void {
   root.dataset.reportTarget = target
   for (const pane of root.querySelectorAll<HTMLElement>('[data-report-pane]')) pane.hidden = pane.dataset.reportPane !== target
@@ -83,7 +106,14 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
     ['priority-panel', t('Incidencias', 'Incidents')], ['story', t('Cronología', 'Timeline')], ['activity-graph', t('Gráficas', 'Charts')],
     ['analytics', t('Estadísticas', 'Statistics')], ['explorer-panel', t('Originales', 'Originals')],
   ] as const) {
-    const link = element('button', label)
+    const link = element('button')
+    link.append(navIcon(id), element('span', label))
+    if (id === 'priority-panel') {
+      const badge = element('small', report.findingCount.toLocaleString())
+      badge.className = 'nav-badge'
+      badge.setAttribute('aria-hidden','true')
+      link.append(badge)
+    }
     link.type = 'button'
     link.setAttribute('aria-controls', id)
     link.setAttribute('aria-label', label)
@@ -92,7 +122,9 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
   }
   const header = element('div')
   header.className = 'report-sidebar'
-  header.append(summary(report), navigation, quickFilters(report, applied, select))
+  const caption = element('p', t('Explorar', 'Explore'))
+  caption.className = 'rail-caption'
+  header.append(caption, navigation)
   const workspace = element('div')
   workspace.className = 'report-workspace'
   const story = narrative(report, {
@@ -114,7 +146,7 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
     panel.dataset.reportPane = panel.id
     workspace.append(panel)
   }
-  root.replaceChildren(header,workspace)
+  root.replaceChildren(header, summary(report), quickFilters(report, applied, select), workspace)
   const chartContainer = graph.querySelector<HTMLElement>('.activity-charts')
   mountCharts = chartContainer ? () => {
     if (!disposeCharts) disposeCharts = mountActivityCharts(chartContainer, report, selectBucket)

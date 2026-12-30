@@ -87,6 +87,7 @@ export function priorityOverview(report: Report, select: Select): HTMLElement {
   list.className = 'priority-list'
   const makeRow = ({group}: Finding) => {
     const row = element('li')
+    row.dataset.level = group.level
     const content = element('div')
     const meta = element('small', group.level + ' · ' + serviceLabel(group.service))
     meta.dataset.level = group.level

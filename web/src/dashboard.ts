@@ -57,6 +57,20 @@ export function summary(report: Report): HTMLElement {
     stats.append(box)
   }
   section.append(stats)
+  if (report.matched > 0) {
+    const strip = element('div')
+    strip.className = 'summary-level-strip'
+    strip.setAttribute('role','img')
+    strip.setAttribute('aria-label', t('Distribución de niveles: ', 'Level distribution: ') + number(errors) + ' ERROR/FATAL, ' + number(warnings) + ' WARN, ' + number(report.matched - errors - warnings) + t(' otros', ' other'))
+    for (const [kind, value] of [['other', report.matched - errors - warnings], ['warning', warnings], ['error', errors]] as const) {
+      if (!value) continue
+      const segment = element('span')
+      segment.dataset.kind = kind
+      segment.style.width = (100 * value / report.matched) + '%'
+      strip.append(segment)
+    }
+    section.append(strip)
+  }
   const alerts = [unknown ? number(unknown) + t(" sin nivel reconocido", " unrecognized levels") : "",
     report.rejected ? number(report.rejected) + t(" descartados", " rejected") : "",
     report.undated ? number(report.undated) + t(" registros sin fecha", " undated records") : "",

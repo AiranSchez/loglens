@@ -1,4 +1,4 @@
-# LogLens · 0.9.4
+# LogLens · 0.9.5
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -262,3 +262,13 @@ cuando se abren. Los filtros rápidos por nivel exacto y servicio conservan
 las demás condiciones; las gráficas permiten acotar intervalos y recuperar
 la selección y vista anteriores. **Quitar filtros** restablece la selección
 completa. La rutina y los diagnósticos secundarios se despliegan bajo demanda.
+
+## Interfaz Pulse (0.9.5)
+
+El área de trabajo utiliza una barra lateral en escritorio y navegación
+adaptada a móviles. La cabecera, el resumen y los controles visuales adoptan
+la identidad Pulse en claro y oscuro; la distribución por niveles muestra
+proporciones reales de la selección. La importación y los filtros avanzados
+mantienen los mismos controles, con los límites y explicaciones secundarios
+plegables. El motor, formatos, informes y flujo de investigación conservan
+su comportamiento.

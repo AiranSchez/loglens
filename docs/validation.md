@@ -2,6 +2,14 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.9.5 · 30 de diciembre de 2026
+
+- Rediseño Pulse: navegación lateral con iconos y contador de patrones, adaptable a pantallas estrechas; cabecera compacta, rendimiento en una banda y resumen con distribución proporcional por gravedad. Mismos filtros y resultados.
+- Importación prioriza el fichero, dejando los límites bajo demanda; filtros avanzados accesibles junto al área de resultados. Tema claro y oscuro conservados.
+- Verificación visual de la portada y diagnóstico a 320, 360, 375, 414, 768 y 1 280 px en claro y oscuro: sin desbordamiento horizontal ni recorte en la navegación. Contraste mínimo verificado de los colores principales: 6,27:1 en claro y 6,91:1 en oscuro.
+- Blood: 66/66 pruebas VM y nativo, check y lint correctos. Suite Playwright: 130 pruebas superadas (2 omitidas por diseño); 21 pruebas adicionales de navegación, filtros y diseño superadas tras pulir la composición.
+
+
 ## V0.9.3–V0.9.4 · 30 de diciembre de 2026
 
 - Vista inicial de incidencias agrupadas por nivel, servicio y patrón exacto del motor Blood, con recuentos y primera/última fecha observada. Cinco patrones visibles inicialmente y ampliación local en tandas de cinco; límite por nivel indicado cuando corresponde.

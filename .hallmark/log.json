@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-30",
+    "macrostructure": "Investigation workspace with navigation rail",
+    "genre": "modern-minimal",
+    "theme": "Pulse",
+    "enrichment": "none; local synthetic sample",
+    "nav": "N3 side rail with mobile horizontal rail",
+    "footer": "Ft2 inline",
+    "brief": "Tighter file import, compact performance strip, focused incident workbench and light/dark Pulse identity"
+  },
+  {
+    "date": "2026-12-30",
     "macrostructure": "Workbench",
     "genre": "modern-minimal",
     "theme": "Cobalt-inspired with existing teal tokens",

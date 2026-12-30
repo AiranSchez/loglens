@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.9.4</span>
+          <h1>LogLens<span class="brand-slash" aria-hidden="true">/</span></h1><span class="version">v0.9.5</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -23,7 +23,7 @@
     <main class="wrap">
       <section id="drop" class="panel" aria-labelledby="file-title">
         <div class="upload-intro">
-          <p class="eyebrow" data-en="Local log analyzer">Analizador local de logs</p>
+          <p class="upload-kicker" data-en="Local log analyzer">Analizador local de logs</p>
           <h2 id="file-title" data-en="See what matters in your logs.">Entiende tus logs de un vistazo.</h2>
           <p data-en="Find errors, warnings and recurring activity. Explore the timeline without uploading your data to a server.">Detecta errores, avisos y actividad repetitiva. Explora la cronología sin enviar tus datos a ningún servidor.</p>
           <div class="demo-preview">
@@ -53,7 +53,7 @@
           </div>
           <div class="field"><label for="file" data-en="Log file">Archivo de logs</label><div class="file-picker"><span id="picker-caption" aria-hidden="true">Seleccionar archivo</span><input id="file" type="file" aria-describedby="limits" disabled></div></div>
           </div>
-          <small id="limits" class="muted" data-en="One file, up to 100 MiB and 500,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services. Large files may require a desktop computer.">Un archivo, hasta 100 MiB y 500 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios. Los archivos grandes pueden requerir un ordenador.</small>
+          <details class="upload-limits"><summary data-en="Import limits">Límites de importación</summary><small id="limits" class="muted" data-en="One file, up to 100 MiB and 500,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services. Large files may require a desktop computer.">Un archivo, hasta 100 MiB y 500 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios. Los archivos grandes pueden requerir un ordenador.</small></details>
         </div>
         <div class="demo-strip"><div><strong data-en="No file at hand?">¿No tienes un archivo a mano?</strong><p data-en="Explore a synthetic example with repeated activity and a recovered incident.">Explora un ejemplo ficticio con actividad repetida y una incidencia recuperada.</p></div><button type="button" id="demo" class="primary" data-en="Try the demo" disabled>Probar demo</button></div>
         <div class="actions">
@@ -68,23 +68,6 @@
         </div>
         </div>
       </section>
-      <details id="filters-panel" class="panel disclosure" hidden>
-        <summary id="filters-title" data-en="Search filters">Filtros de búsqueda</summary>
-        <form id="filters">
-          <div class="controls">
-            <div class="field"><label for="level" data-en="Level">Nivel</label><select id="level"></select></div>
-            <div class="field"><label for="service" data-en="Service">Servicio</label><select id="service"></select></div>
-            <label><span data-en="Contains">Contiene</span> <input id="contains" type="search" maxlength="256" aria-describedby="filter-help"></label>
-            <label><span data-en="From UTC">Desde UTC</span> <input id="from" type="text" maxlength="48" placeholder="2026-01-01T10:00:00Z" spellcheck="false"></label>
-            <label><span data-en="To UTC">Hasta UTC</span> <input id="to" type="text" maxlength="48" placeholder="2026-01-01T10:02:00Z" spellcheck="false"></label>
-          </div>
-          <p id="filter-help" class="muted" data-en="Search is case- and accent-sensitive (up to 256 bytes). The start is inclusive; the end is exclusive. Use RFC 3339 dates with a time zone.">La búsqueda distingue mayúsculas y acentos (hasta 256 bytes). El inicio se incluye; el final no. Escribe fechas RFC 3339 con zona.</p>
-          <div class="actions">
-            <button class="primary" id="apply" type="submit" data-en="Apply filters">Aplicar filtros</button>
-            <button id="reset-filters" type="button" data-en="Reset filters">Restablecer filtros</button>
-          </div>
-        </form>
-      </details>
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="results-head">
           <div><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
@@ -112,6 +95,23 @@
           </dl>
           <div class="metric-caption"><span data-en="Initial WASM time · excluding reads and rendering">Tiempo WASM inicial · sin lectura ni renderizado</span><span id="last-query-time" hidden></span></div>
         </section>
+      <details id="filters-panel" class="panel disclosure" hidden>
+        <summary id="filters-title" data-en="Search filters">Filtros de búsqueda</summary>
+        <form id="filters">
+          <div class="controls">
+            <div class="field"><label for="level" data-en="Level">Nivel</label><select id="level"></select></div>
+            <div class="field"><label for="service" data-en="Service">Servicio</label><select id="service"></select></div>
+            <label><span data-en="Contains">Contiene</span> <input id="contains" type="search" maxlength="256" aria-describedby="filter-help"></label>
+            <label><span data-en="From UTC">Desde UTC</span> <input id="from" type="text" maxlength="48" placeholder="2026-01-01T10:00:00Z" spellcheck="false"></label>
+            <label><span data-en="To UTC">Hasta UTC</span> <input id="to" type="text" maxlength="48" placeholder="2026-01-01T10:02:00Z" spellcheck="false"></label>
+          </div>
+          <p id="filter-help" class="muted" data-en="Search is case- and accent-sensitive (up to 256 bytes). The start is inclusive; the end is exclusive. Use RFC 3339 dates with a time zone.">La búsqueda distingue mayúsculas y acentos (hasta 256 bytes). El inicio se incluye; el final no. Escribe fechas RFC 3339 con zona.</p>
+          <div class="actions">
+            <button class="primary" id="apply" type="submit" data-en="Apply filters">Aplicar filtros</button>
+            <button id="reset-filters" type="button" data-en="Reset filters">Restablecer filtros</button>
+          </div>
+        </form>
+      </details>
         <div id="investigation" class="investigation" hidden>
           <div><strong data-en="Investigating interval">Intervalo en investigación</strong><p id="investigation-label"></p></div>
           <button type="button" id="restore-investigation" data-en="Back to previous selection">Volver a la selección anterior</button>
