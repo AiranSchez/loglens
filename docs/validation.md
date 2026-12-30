@@ -2,6 +2,14 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.9.1 · 30 de diciembre de 2026
+
+- Informe compartible como PNG: vista previa y exportación del mismo lienzo, 1 520 px de ancho y altura adaptable con ajuste de palabras largas y caracteres Unicode. Sin dependencias ni recursos externos.
+- Opción de contexto desactivada por defecto. Al cerrar se libera el lienzo y al cambiar el contexto se vuelve a dibujar. Se conservan la copia de texto, la descarga HTML y una vista textual accesible.
+- Validación visual con la demo a 360 y 1280 px, sin desbordamientos; imágenes de 1 520 × 1 652 px (agregada) y 1 520 × 2 094 px (con contexto). Datos exclusivamente sintéticos.
+- Blood: 66/66 pruebas VM y nativo, check y lint correctos. Playwright: 121 pruebas superadas en los tres navegadores (2 omitidas por diseño). Se comprueba equivalencia píxel a píxel del PNG con la vista previa, ocultación de textos privados por defecto, contexto optativo, restauración y liberación del lienzo.
+
+
 ## V0.9.0 · 30 de diciembre de 2026
 
 - Panel de prioridades: patrones ordenados por gravedad y frecuencia, fuente con más errores o advertencias e intervalo con más ERROR/FATAL y después WARN. Acceso directo al patrón y al intervalo, con restauración de filtros.

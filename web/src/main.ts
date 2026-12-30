@@ -4,6 +4,7 @@ import { demoFile } from './demo'
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { buildBrief, renderBrief, briefText, briefHtml, type Brief } from './brief'
+import { renderBriefImage, briefPng } from './brief-image'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
   type Query, type Reply, type Report, type StoryMode, type EngineTiming, type Filters, type InvestigationWindow } from './protocol'
 import { disposeActivityCharts, renderReport } from './render'
@@ -36,6 +37,9 @@ const briefOpen = byId<HTMLButtonElement>('brief-open')
 const briefDialog = byId<HTMLDialogElement>('brief-dialog')
 const briefDetails = byId<HTMLInputElement>('brief-details')
 const briefPreview = byId('brief-preview')
+const briefCanvas = byId<HTMLCanvasElement>('brief-image')
+const briefTextual = byId<HTMLDetailsElement>('brief-textual')
+const briefPngButton = byId<HTMLButtonElement>('brief-png')
 const briefWarning = byId('brief-warning')
 const briefStatus = byId('brief-status')
 let currentBrief: Brief | undefined
@@ -204,6 +208,7 @@ function clearReport(): void {
   if (briefDialog.open) briefDialog.close()
   currentBrief = undefined
   briefPreview.replaceChildren()
+  clearBriefImage()
   lastTiming = undefined
   metrics.hidden = true
   investigation = undefined
@@ -635,8 +640,12 @@ cancel.addEventListener('click', () => reset('Análisis cancelado. Selecciona ot
 retry.addEventListener('click', () => reset('Motor listo. Selecciona un archivo.', false))
 
 function downloadFile(contents: string, mime: string, name: string): void {
+  downloadBlob(new Blob([contents], { type: mime }), name)
+}
+
+function downloadBlob(blob: Blob, name: string): void {
   releaseDownload()
-  const url = URL.createObjectURL(new Blob([contents], { type: mime }))
+  const url = URL.createObjectURL(blob)
   downloadURL = url
   const link = document.createElement('a')
   link.href = url
@@ -659,6 +668,12 @@ download.addEventListener('click', () => {
   }
 })
 
+function clearBriefImage(): void {
+  briefCanvas.width = briefCanvas.height = 1
+  briefCanvas.hidden = true
+  briefPngButton.disabled = true
+}
+
 function refreshBrief(): void {
   if (!report || !applied || briefOpen.disabled) return
   currentBrief = buildBrief(report, applied, briefDetails.checked)
@@ -666,11 +681,21 @@ function refreshBrief(): void {
   briefPreview.dataset.context = String(briefDetails.checked)
   briefStatus.textContent = ''
   renderBrief(briefPreview, currentBrief)
+  try {
+    renderBriefImage(briefCanvas, currentBrief, briefDetails.checked)
+    briefCanvas.hidden = false
+    briefPngButton.disabled = false
+  } catch {
+    clearBriefImage()
+    briefTextual.open = true
+    briefStatus.textContent = t('No se pudo preparar la imagen. Puedes descargar el informe HTML.', 'Could not prepare the image. You can download the HTML report.')
+  }
 }
 
 briefOpen.addEventListener('click', () => {
   if (briefOpen.disabled) return
   briefDetails.checked = false
+  briefTextual.open = false
   refreshBrief()
   briefDialog.showModal()
 })
@@ -680,6 +705,7 @@ briefDialog.addEventListener('close', () => {
   if (briefDialog.open) return
   currentBrief = undefined
   briefPreview.replaceChildren()
+  clearBriefImage()
   briefStatus.textContent = ''
 })
 byId('brief-copy').addEventListener('click', async () => {
@@ -690,6 +716,7 @@ byId('brief-copy').addEventListener('click', async () => {
     if (currentBrief === brief) briefStatus.textContent = t('Copiado.', 'Copied.')
   } catch {
     if (currentBrief !== brief) return
+    briefTextual.open = true
     const range = document.createRange()
     range.selectNodeContents(briefPreview)
     const selection = window.getSelection()
@@ -706,6 +733,22 @@ byId('brief-download').addEventListener('click', () => {
   } catch {
     releaseDownload()
     briefStatus.textContent = t('No se pudo preparar la descarga.', 'Could not prepare the download.')
+  }
+})
+
+briefPngButton.addEventListener('click', async () => {
+  const brief = currentBrief
+  if (!brief || !briefDialog.open || briefPngButton.disabled) return
+  briefPngButton.disabled = true
+  try {
+    const blob = await briefPng(briefCanvas)
+    if (currentBrief !== brief || !briefDialog.open) return
+    downloadBlob(blob, 'loglens-resumen.png')
+    briefStatus.textContent = t('Imagen preparada.', 'Image prepared.')
+  } catch {
+    if (currentBrief === brief) briefStatus.textContent = t('No se pudo preparar la imagen.', 'Could not prepare the image.')
+  } finally {
+    if (currentBrief === brief && briefDialog.open) briefPngButton.disabled = false
   }
 })
 

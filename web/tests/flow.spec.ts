@@ -707,3 +707,76 @@ test('V0.9: informe agregado sin datos originales; contexto explícito y HTML in
   await expect(preview).toContainText('Errors and critical')
   await expect(preview).not.toContainText(secret)
 })
+
+test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({ page }) => {
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    const capture: string[] = []
+    Object.defineProperty(window, 'briefDrawn', {value:capture})
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.id === 'brief-image') capture.push(args[0])
+      return Reflect.apply(draw, this, args)
+    }
+  })
+  await ready(page)
+  const secret = 'PRIVATE_IMAGE_TOKEN'
+  const service = 'PRIVATE_IMAGE_SERVICE'
+  const date = '2026-01-01T10:37:59Z'
+  const contents = JSON.stringify({timestamp:date, level:'ERROR', service, message:secret + ' ' + 'X'.repeat(190) + ' 東京 🚀'})
+  await choose(page,{name:'PRIVATE_FILE.jsonl',contents})
+  await expect(page.getByRole('status')).toContainText('1 coincidencia')
+  await page.getByRole('button',{name:'Informe compartible'}).click()
+  const dialog = page.getByRole('dialog')
+  const canvas = dialog.locator('#brief-image')
+  await expect(canvas).toBeVisible()
+  const drawn = () => page.evaluate(() => (window as unknown as {briefDrawn:string[]}).briefDrawn.join(' '))
+  const clearDrawn = () => page.evaluate(() => { (window as unknown as {briefDrawn:string[]}).briefDrawn.length = 0 })
+  const aggregateText = await drawn()
+  expect(aggregateText).toContain('Solo cifras agregadas')
+  expect(aggregateText).toContain('Errores y críticos')
+  for (const value of [secret,service,date,'PRIVATE_FILE']) expect(aggregateText).not.toContain(value)
+  async function png() {
+    const [file] = await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'Descargar imagen'}).click()])
+    expect(file.suggestedFilename()).toBe('loglens-resumen.png')
+    const data = await readFile(await file.path())
+    expect([...data.subarray(0,8)]).toEqual([137,80,78,71,13,10,26,10])
+    expect(data.readUInt32BE(16)).toBe(await canvas.evaluate(c => (c as HTMLCanvasElement).width))
+    expect(data.readUInt32BE(20)).toBe(await canvas.evaluate(c => (c as HTMLCanvasElement).height))
+    expect(data.length).toBeGreaterThan(10000)
+    const preview = await canvas.evaluate(c => (c as HTMLCanvasElement).toDataURL('image/png').split(',')[1])
+    // Pixel-equivalent image; browsers may choose different PNG compression.
+    const equal = await page.evaluate(async ({a,b}) => {
+      const load = (base64:string) => new Promise<HTMLImageElement>((resolve,reject) => {
+        const img = new Image(); img.onload=()=>resolve(img); img.onerror=reject; img.src='data:image/png;base64,'+base64
+      })
+      const [left,right] = await Promise.all([load(a),load(b)])
+      const pixels = (img:HTMLImageElement) => {
+        const tmp=document.createElement('canvas'); tmp.width=img.naturalWidth; tmp.height=img.naturalHeight
+        const ctx=tmp.getContext('2d')!;ctx.drawImage(img,0,0);return ctx.getImageData(0,0,tmp.width,tmp.height).data
+      }
+      const x=pixels(left),y=pixels(right)
+      return x.length===y.length && x.every((p,i)=>p===y[i]) && x.some(p=>p!==255)
+    },{a:preview,b:data.toString('base64')})
+    expect(equal).toBe(true)
+    return data
+  }
+  const aggregate = await png()
+  await clearDrawn()
+  await dialog.getByLabel('Incluir contexto:',{exact:false}).check()
+  await expect(dialog.locator('#brief-warning')).toBeVisible()
+  expect(await drawn()).toContain(secret)
+  expect(await drawn()).toContain(service)
+  const context = await png()
+  expect(context.equals(aggregate)).toBe(false)
+  expect(context.readUInt32BE(20)).toBeGreaterThan(aggregate.readUInt32BE(20))
+  await dialog.getByLabel('Incluir contexto:',{exact:false}).uncheck()
+  expect(await png()).toEqual(aggregate)
+  await page.keyboard.press('Escape')
+  await expect(canvas).toBeHidden()
+  await expect(page.locator('#brief-image')).toHaveJSProperty('width',1)
+  await page.getByRole('button',{name:'Switch to English'}).click()
+  await clearDrawn()
+  await page.getByRole('button',{name:'Shareable report'}).click()
+  expect(await drawn()).toContain('Aggregate figures only')
+  await expect(page.getByRole('button',{name:'Download image'})).toBeEnabled()
+})

@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.9.0</span>
+          <h1>LogLens</h1><span class="version">v0.9.1</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -129,10 +129,15 @@
         <p class="muted" data-en="Review what will be included. By default, only aggregate figures are exported.">Revisa qué vas a incluir. Por defecto solo se exportan cifras agregadas.</p>
         <label class="brief-option"><input type="checkbox" id="brief-details"><span data-en="Include context: dates, service names and priority patterns">Incluir contexto: fechas, nombres de servicios y patrones prioritarios</span></label>
         <p id="brief-warning" class="brief-warning" hidden data-en="Context may contain sensitive information, including identifiers. Review before sharing.">El contexto puede contener información sensible, incluidos identificadores. Revisa antes de compartir.</p>
-        <div id="brief-preview"></div>
+        <canvas id="brief-image" role="img" aria-label="Vista previa del informe en imagen" data-en-aria="Report image preview" hidden></canvas>
+        <details id="brief-textual" class="brief-textual" open>
+          <summary data-en="Read report as text">Ver informe como texto</summary>
+          <div id="brief-preview"></div>
+        </details>
         <div class="actions brief-actions">
+          <button id="brief-png" type="button" class="primary" data-en="Download image">Descargar imagen</button>
           <button id="brief-copy" type="button" data-en="Copy text">Copiar texto</button>
-          <button id="brief-download" type="button" class="primary" data-en="Download HTML">Descargar HTML</button>
+          <button id="brief-download" type="button" data-en="Download HTML">Descargar HTML</button>
           <small id="brief-status" aria-live="polite"></small>
         </div>
       </dialog>

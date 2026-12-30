@@ -1,4 +1,4 @@
-# LogLens · 0.9.0
+# LogLens · 0.9.1
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -231,3 +231,10 @@ contener información sensible. Revisa la vista previa antes de compartir.
 La opción se desmarca al volver a abrir. El informe HTML no incorpora
 JavaScript ni recursos externos. La descarga Markdown detallada sigue
 disponible y no cambia su formato.
+
+Desde el informe compartible también puedes **Descargar imagen** (PNG).
+La vista previa y el archivo usan el mismo lienzo de 1 520 px de ancho y
+altura adaptable al contenido. Se renderiza con Canvas 2D local, sin
+servicios, fuentes remotas ni capturas del navegador. Mantiene la selección
+de contexto y las mismas garantías del resumen textual; los datos externos
+solo se dibujan como texto. El informe como texto y HTML sigue disponible.
