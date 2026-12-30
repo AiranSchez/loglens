@@ -121,7 +121,7 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   const level = element('span',entry.peakLevel)
   level.className = 'timeline-level'
   level.dataset.level = entry.peakLevel
-  meta.append(level,element('small',fmt(entry.count) + (entry.count === 1 ? ' log' : ' logs')))
+  meta.append(level,element('small',fmt(entry.count) + (entry.count === 1 ? t(' registro', ' record') : t(' registros', ' records'))))
   if (incidentView) {
     const state = element('small', entry.recovery ? t('Recuperación registrada', 'Recovery recorded') : entry.correlation && entry.count > 1 ? t('Sin recuperación observada', 'No recovery observed') : entry.correlation ? t('ID sin pareja', 'ID without match') : t('Sin ID vinculado', 'No linked ID'))
     state.className = 'episode-state'

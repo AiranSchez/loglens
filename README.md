@@ -1,4 +1,4 @@
-# LogLens · 0.9.5
+# LogLens · 0.9.6
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -29,7 +29,7 @@ npm run preview
 ```
 
 Abre [http://127.0.0.1:4173/loglens/](http://127.0.0.1:4173/loglens/).
-La mesa de análisis da prioridad a la cronología; el resumen y los accesos a gráficas, estadísticas y originales permanecen en una columna lateral en pantallas amplias y se apilan en móviles. Estadísticas presenta distribuciones por niveles y servicios, errores y advertencias y patrones repetidos. Originales ofrece una lista paginada con detalle en línea y copia explícita del registro original. Cambiar entre vistas no reanaliza el archivo; investigar un patrón abre sus registros. Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (58 registros, una incidencia recuperada y 48 registros de rutina probable). El selector ES/EN cambia la interfaz y la descarga Markdown sin descartar el archivo ni volver a analizarlo. No se guarda el idioma ni los datos en almacenamiento persistente.
+La mesa de análisis muestra primero las gráficas; el resumen y los accesos a incidencias, cronología, estadísticas y originales siguen disponibles, con navegación lateral en pantallas amplias y apilada en móviles. Estadísticas presenta distribuciones por niveles y servicios, errores y advertencias y patrones repetidos. Originales ofrece una lista paginada con detalle en línea y copia explícita del registro original. Cambiar entre vistas no reanaliza el archivo; investigar un patrón abre sus registros. Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (58 registros, una incidencia recuperada y 48 registros de rutina probable). El selector ES/EN/日本語 cambia la interfaz y las descargas sin descartar el archivo ni volver a analizarlo. Se guardan únicamente las preferencias de idioma, paleta y modo de color; nunca los logs.
 
 Para desarrollo, `npm run dev` usa el puerto 5173. Si cambias el motor,
 vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
@@ -93,7 +93,7 @@ Los grupos conservan los números y códigos de error por defecto; cuando el log
 
 El sitio solo solicita sus propios recursos estáticos al iniciar el motor de
 una sesión. No envía datos del archivo ni del filtro a servicios externos,
-no usa telemetría ni guarda datos en el almacenamiento del navegador. Limpiar,
+no usa telemetría ni guarda logs en el almacenamiento persistente del navegador (solo preferencias de apariencia e idioma). Limpiar,
 cancelar o elegir otro archivo descarta la sesión anterior; no se promete
 borrado físico de la memoria.
 
@@ -272,3 +272,9 @@ proporciones reales de la selección. La importación y los filtros avanzados
 mantienen los mismos controles, con los límites y explicaciones secundarios
 plegables. El motor, formatos, informes y flujo de investigación conservan
 su comportamiento.
+
+## Interfaz 0.9.6
+
+- Las gráficas son la vista inicial al importar un archivo: volumen y niveles de incidencia, zoom compartido y acceso a los registros.
+- Cronología con eventos desplegables y movimiento breve que respeta `prefers-reduced-motion`.
+- Paletas Pulse, Ocean, Ember e Iris, modo claro/oscuro e idiomas español, inglés y japonés. Se guardan únicamente estas preferencias en el navegador; los registros siguen siendo locales.

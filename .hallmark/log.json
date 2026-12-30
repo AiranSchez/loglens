@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-30",
+    "macrostructure": "Pulse workbench with paired activity charts",
+    "genre": "modern-minimal",
+    "theme": "Pulse, Ocean, Ember, Iris",
+    "enrichment": "real data charts and local synthetic demo",
+    "nav": "N3 existing navigation rail",
+    "footer": "Ft2 existing inline",
+    "brief": "Charts-first layout, focused timeline, motion following reduced-motion setting, Japanese localization"
+  },
+  {
+    "date": "2026-12-30",
     "macrostructure": "Investigation workspace with navigation rail",
     "genre": "modern-minimal",
     "theme": "Pulse",

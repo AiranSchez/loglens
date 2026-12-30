@@ -3,6 +3,8 @@ import { statusCopy, investigationCopy } from './status-copy'
 import { demoFile } from './demo'
 import './styles.css'
 import './pulse-workbench.css'
+import './pulse-motion.css'
+import { preference, savePreference, applyPalette } from './preferences'
 import { formatName, markdown } from './markdown'
 import { buildBrief, renderBrief, briefText, briefHtml, type Brief } from './brief'
 import { renderBriefImage, briefPng } from './brief-image'
@@ -20,7 +22,8 @@ const status = byId('status')
 const drop = byId('drop')
 const theme = byId<HTMLButtonElement>('theme')
 const demo = byId<HTMLButtonElement>('demo')
-const language = byId<HTMLButtonElement>('language')
+const language = byId<HTMLSelectElement>('language')
+const palette = byId<HTMLSelectElement>('palette')
 const filtersPanel = byId<HTMLDetailsElement>('filters-panel')
 const filters = byId<HTMLFormElement>('filters')
 const level = byId<HTMLSelectElement>('level')
@@ -596,7 +599,7 @@ function resetSelection(): void {
 
 function investigateWindow(window: InvestigationWindow): void {
   if (!session?.opened || !report || busy() || !applied) return
-  investigation ??= {filters: {...applied}, mode: storyMode, label: "", target: view.dataset.reportTarget ?? "priority-panel"}
+  investigation ??= {filters: {...applied}, mode: storyMode, label: "", target: view.dataset.reportTarget ?? "activity-graph"}
   view.dataset.reportTarget = window.allServices ? "story" : "priority-panel"
   if (window.allServices) { level.value = service.value = contains.value = "" }
   const lower = from.value.trim()
@@ -773,29 +776,37 @@ briefPngButton.addEventListener('click', async () => {
 })
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)')
-let themeOverride: boolean | undefined
+let themeOverride = preference('theme') === 'dark' ? true : preference('theme') === 'light' ? false : undefined
 function paintTheme(): void {
   const dark = themeOverride ?? prefersDark.matches
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   theme.setAttribute('aria-pressed', String(dark))
+  theme.textContent = dark ? t('Modo claro','Light mode') : t('Modo oscuro','Dark mode')
 }
 theme.addEventListener('click', () => {
   themeOverride = document.documentElement.dataset.theme !== 'dark'
+  savePreference('theme', themeOverride ? 'dark' : 'light')
   paintTheme()
 })
-language.addEventListener('click', () => {
-  setLanguage(currentLanguage() === 'es' ? 'en' : 'es')
-  language.textContent = t('EN', 'ES')
-  language.setAttribute('aria-label', t('Switch to English', 'Cambiar a español'))
-  language.title = language.getAttribute('aria-label')!
+function paintLanguage(): void {
+  const selected = language.value
+  setLanguage(selected === 'en' || selected === 'ja' ? selected : 'es')
+  paintTheme()
   selectOptions(level, levels, levelName)
   selectOptions(service, report?.services.map(item => item.name) ?? [], name => name)
   status.textContent = statusCopy(lastStatus)
   investigationLabel.textContent = investigationCopy(investigation?.label ?? '')
   if (report) renderCurrentReport()
   if (session && lastTiming && !metrics.hidden) showMetrics(session, lastTiming, Boolean(lastQueryTime.hidden))
+  if (briefDialog.open) refreshBrief()
   updateControls()
-})
+}
+language.addEventListener('change', () => { paintLanguage(); savePreference('language', currentLanguage()) })
+palette.addEventListener('change', () => savePreference('palette', applyPalette(palette.value)))
+const savedLanguage = preference('language')
+language.value = savedLanguage === 'en' || savedLanguage === 'ja' ? savedLanguage : 'es'
+palette.value = applyPalette(preference('palette'))
+paintLanguage()
 prefersDark.addEventListener('change', paintTheme)
 window.addEventListener('pagehide', releaseDownload)
 paintTheme()

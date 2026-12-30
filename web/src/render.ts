@@ -92,7 +92,7 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
   const expanded = new Set(Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-story-line][open]"), d => d.dataset.storyLine ?? ""))
   const otherOpen = root.querySelector<HTMLDetailsElement>("#other-events")?.open ?? false
   const groupsOpen = root.querySelector<HTMLDetailsElement>("#all-patterns")?.open ?? false
-  const target = (root.dataset.reportTarget ?? "priority-panel") as Target
+  const target = (root.dataset.reportTarget ?? "activity-graph") as Target
   const selectBucket = (bucket: Bucket) => select({window:{fromUtc:bucket.startUtc,toUtc:bucket.endUtc ?? '',label:'Intervalo de la gráfica'}})
   const exact = table(t("Cronología UTC · intervalos de ", "UTC timeline · intervals of ") + report.bucketMinutes + ' min',
     [t("Inicio UTC", "UTC start"), t("Registros", "Records"), 'WARN', 'ERROR', 'FATAL', t("Acción", "Action")],
@@ -103,7 +103,7 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
   navigation.className = 'report-nav'
   navigation.setAttribute('aria-label', t('Navegación del informe', 'Report navigation'))
   for (const [id, label] of [
-    ['priority-panel', t('Incidencias', 'Incidents')], ['story', t('Cronología', 'Timeline')], ['activity-graph', t('Gráficas', 'Charts')],
+    ['activity-graph', t('Gráficas', 'Charts')], ['priority-panel', t('Incidencias', 'Incidents')], ['story', t('Cronología', 'Timeline')],
     ['analytics', t('Estadísticas', 'Statistics')], ['explorer-panel', t('Originales', 'Originals')],
   ] as const) {
     const link = element('button')

@@ -54,17 +54,30 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
   const period = document.createElement('p')
   period.className = 'activity-range'
   period.setAttribute('aria-live', 'polite')
-  container.append(controls, period)
+  const toolbar = document.createElement('div')
+  toolbar.className = 'activity-toolbar'
+  toolbar.append(period, controls)
+  container.append(toolbar)
 
   const charts = [false, true].map(incidents => {
     const panel = document.createElement('div')
     panel.className = 'activity-chart'
+    panel.dataset.kind = incidents ? 'incidents' : 'volume'
     const heading = document.createElement('h4')
     const title = incidents ? t("Errores y advertencias", "Errors and warnings") : t("Todos los registros", "All records")
     heading.textContent = title
+    const chartHead = document.createElement('div')
+    chartHead.className = 'activity-chart-heading'
+    const label = document.createElement('div')
+    const eyebrow = document.createElement('small')
+    eyebrow.textContent = incidents ? t('Incidencias por intervalo', 'Incident activity') : t('Volumen por intervalo', 'Log activity')
+    label.append(eyebrow, heading)
+    const value = document.createElement('strong')
+    value.className = 'chart-total'
+    chartHead.append(label, value)
     const plot = document.createElement('div')
     plot.className = 'activity-plot'
-    panel.append(heading, plot)
+    panel.append(chartHead, plot)
     container.append(panel)
 
     const options = () => {
@@ -74,6 +87,9 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
           const start = Math.max(row.start, range.start), end = Math.min(row.end, range.end)
           return { ...row, left: new Date(start), right: new Date(end), middle: new Date((start + end) / 2) }
         })
+      value.textContent = number().format(rows.reduce((sum, row) => sum + (incidents ? row.bucket.warn + row.bucket.error + row.bucket.fatal : row.bucket.count), 0))
+      value.dataset.severity = incidents && rows.some(row => row.bucket.error + row.bucket.fatal) ? 'error' : incidents && rows.some(row => row.bucket.warn) ? 'warn' : ''
+      value.title = incidents ? t('Advertencias y errores con fecha','warnings and errors with timestamps') : t('Registros con fecha','records with timestamps')
       const normal = (row: ChartRow) => incidents ? 0 : row.bucket.count - row.bucket.warn - row.bucket.error - row.bucket.fatal
       const warnings = (row: ChartRow) => normal(row) + row.bucket.warn
       const errors = (row: ChartRow) => warnings(row) + row.bucket.error + row.bucket.fatal
@@ -86,7 +102,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
       const mark = (name: string, color: string, base: (r: ChartRow) => number, top: (r: ChartRow) => number) =>
         rect(rows.filter(row => top(row) > base(row)), {
           id: name, key: row => row.bucket.startUtc, x: 'middle', x1: 'left', x2: 'right', y: top, y1: base, y2: top,
-          fill: color, inset: 0, radius: 1,
+          fill: color, inset: 0.4, radius: 2,
         })
       return {
         definition: defineChart({
@@ -114,7 +130,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
           },
           maxFocusDistance: 10,
         }),
-        height: incidents ? 166 : 204,
+        height: 228,
         ariaLabel: title + t(" por intervalo UTC. Flechas para explorar, Intro para investigar.", " per UTC interval. Arrow keys to explore, Enter to investigate."),
         onSelect: (point: { datum: ChartRow } | null) => { if (point) select(point.datum.bucket) },
       }

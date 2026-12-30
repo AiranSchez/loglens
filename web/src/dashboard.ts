@@ -139,10 +139,9 @@ export function chronology(report: Report, exact: HTMLElement, selectBucket: (bu
     section.append(muted(t("No hay registros con fecha reconocida.", "No records with a recognized timestamp.")))
     return section
   }
-  section.append(muted(t("Intervalos de ", "Intervals of ") + report.bucketMinutes + t(" min · UTC. Acerca la gráfica o selecciona una barra para investigar sus registros. Los huecos indican ausencia de registros en el fichero.", " min · UTC. Zoom in or select a bar to investigate its records. Gaps indicate no records in the file.")))
+  section.append(muted(t("UTC · Selecciona una barra para ver los registros", "UTC · Select a bar for details") + " · " + report.bucketMinutes + " min"))
   const charts = element('div')
   charts.className = 'activity-charts'
-  section.append(charts)
   const legend = element('div')
   legend.className = 'chart-legend'
   for (const [label, severity] of [[t("Otros niveles", "Other levels"), 'normal'], ['WARN', 'warn'], ['ERROR / FATAL', 'error']]) {
@@ -150,22 +149,22 @@ export function chronology(report: Report, exact: HTMLElement, selectBucket: (bu
     entry.className = severity
     legend.append(entry)
   }
-  section.append(legend)
+  section.append(legend, charts)
   const peaks = [...report.timeline].filter(b => b.warn + b.error + b.fatal > 0)
     .sort((a, b) => (b.warn + b.error + b.fatal) - (a.warn + a.error + a.fatal)).slice(0, 3)
   if (peaks.length) {
-    section.append(element('h4', t("Intervalos con más incidencias", "Intervals with most incidents")))
     const list = element('ul')
     list.className = 'peak-list'
     for (const b of peaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + (b.error + b.fatal) + t(" errores, ", " errors, ") + b.warn + ' WARN')); list.append(li) }
-    section.append(list)
+    section.append(disclosure(t("Intervalos con más incidencias", "Intervals with most incidents"), list))
   } else section.append(muted(t("No hay errores ni advertencias con fecha reconocida.", "No timestamped errors or warnings.")))
   if (report.volumePeakCount) {
-    section.append(element('h4', t("Picos de volumen (", "Volume peaks (") + report.volumePeakCount + ')'))
-    section.append(muted(t("Al menos 3× la mediana de intervalos con registros (", "At least 3× the median of non-empty intervals (") + number(report.volumeMedian) + t("). No significa necesariamente una incidencia.", "). Not necessarily an incident.")))
+    const content = element('div')
+    content.append(muted(t("Al menos 3× la mediana de intervalos con registros (", "At least 3× the median of non-empty intervals (") + number(report.volumeMedian) + t("). No significa necesariamente una incidencia.", "). Not necessarily an incident.")))
     const list = element('ul'); list.className = 'peak-list'
     for (const b of report.volumePeaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + number(b.count) + t(" registros", " records"))); list.append(li) }
-    section.append(list)
+    content.append(list)
+    section.append(disclosure(t("Picos de volumen (", "Volume peaks (") + report.volumePeakCount + ')', content))
   }
   section.append(disclosure(t("Ver intervalos y recuentos exactos", "View exact intervals and counts"), exact))
   return section

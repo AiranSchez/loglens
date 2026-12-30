@@ -1,4 +1,4 @@
-import { currentLanguage } from './i18n'
+import { currentLanguage, t } from './i18n'
 
 const messages: Record<string, string> = {
   'No se reconoce la extensión. Elige el formato para abrir el archivo.': 'Unknown extension. Choose the file format to open it.',
@@ -42,18 +42,20 @@ export function statusCopy(message: string): string {
   const result = /^(CSV|JSONL|Texto plano): (\d+) coincidencias? · (\d+) descartes?\.$/.exec(message)
   if (result) {
     const [, format, hits, rejects] = result
+    if (currentLanguage() === 'ja') return (format === 'Texto plano' ? 'プレーンテキスト' : format) + '：' + hits + '件一致 · ' + rejects + '件除外。'
     return (format === 'Texto plano' ? 'Plain text' : format) + ': ' + hits + (hits === '1' ? ' match' : ' matches') +
       ' · ' + rejects + (rejects === '1' ? ' rejected record.' : ' rejected records.')
   }
   const line = /^(.*) Línea (\d+)\.$/.exec(message)
-  if (line) return statusCopy(line[1]) + ' Line ' + line[2] + '.'
+  if (line) return statusCopy(line[1]) + (currentLanguage() === 'ja' ? ' 行：' + line[2] : ' Line ' + line[2] + '.')
   const limit = /^Se superó el límite de (.*)\.$/.exec(message)
-  if (limit) return 'Exceeded the limit of ' + (limits[limit[1]] ?? limit[1]) + '.'
-  return messages[message] ?? message
+  if (limit) return currentLanguage() === 'ja' ? '上限を超えました：' + t(limit[1], limits[limit[1]] ?? limit[1]) : 'Exceeded the limit of ' + (limits[limit[1]] ?? limit[1]) + '.'
+  return t(message, messages[message] ?? message)
 }
 
 export function investigationCopy(label: string): string {
   if (currentLanguage() === 'es') return label
+  if (currentLanguage() === 'ja') return label.replace(/^Intervalo de la gráfica/, 'グラフの区間').replace(/^Contexto del evento \(todos los servicios y niveles\)/, 'イベント前後のログ（全サービス・レベル）').replace(' · inicio ', ' · 開始 ').replace(' → fin UTC', ' → 終了 UTC')
   return label.replace(/^Intervalo de la gráfica/, 'Chart interval')
     .replace(/^Contexto del evento \(todos los servicios y niveles\)/, 'Event context (all services and levels)')
     .replace(' · inicio ', ' · start ').replace(' → fin UTC', ' → end UTC')

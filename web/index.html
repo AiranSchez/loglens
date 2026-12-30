@@ -11,11 +11,16 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens<span class="brand-slash" aria-hidden="true">/</span></h1><span class="version">v0.9.5</span>
+          <h1>LogLens<span class="brand-slash" aria-hidden="true">/</span></h1><span class="version">v0.9.6</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
-          <button type="button" id="language" aria-label="Switch to English" title="Switch to English">EN</button>
+          <div class="appearance-controls">
+            <label class="sr-only" for="language" data-en="Language">Idioma</label>
+            <select id="language"><option value="es">ES</option><option value="en">EN</option><option value="ja" lang="ja">日本語</option></select>
+            <label class="sr-only" for="palette" data-en="Color palette">Paleta de colores</label>
+            <div class="palette-control"><span class="palette-swatch" aria-hidden="true"></span><select id="palette"><option value="pulse">Pulse</option><option value="ocean">Ocean</option><option value="ember">Ember</option><option value="iris">Iris</option></select></div>
+          </div>
           <button type="button" id="theme" aria-pressed="false" data-en="Dark mode">Modo oscuro</button>
         </div>
       </div>
@@ -73,13 +78,13 @@
           <div><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
           <div class="actions report-export">
             <button id="brief-open" type="button" class="primary" disabled data-en="Shareable report">Informe compartible</button>
-            <button id="download" type="button" title="Puede contener datos sensibles." disabled data-en="Download Markdown">Descargar Markdown</button>
+            <button id="download" type="button" title="Puede contener datos sensibles." data-en-title="May contain sensitive data." disabled data-en="Download Markdown">Descargar Markdown</button>
           </div>
         </div>
         <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" data-en-aria="Import performance" hidden>
           <dl>
             <div class="engine-metric">
-              <dt data-en="Blood engine" title="Tiempo del motor Blood">Motor Blood</dt>
+              <dt data-en="Blood engine" title="Tiempo del motor Blood" data-en-title="Blood engine time">Motor Blood</dt>
               <dd id="engine-time"></dd>
               <small id="engine-calls"></small>
             </div>
