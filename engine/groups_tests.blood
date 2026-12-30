@@ -1,18 +1,19 @@
 namespace loglens
 
-test "Plantilla sustituye solo tokens numéricos completos y largos" {
-    assert template_for("  99\t100  r123 x3 900,  \r\n 東京  🚀 ") == "99 <n> r123 x3 900, 東京 🚀"
+test "Plantilla conserva números, códigos y normaliza espacios" {
+    assert template_for("  99\t100  r123 x3 900,  \r\n 東京  🚀 ") == "99 100 r123 x3 900, 東京 🚀"
 }
 
-test "Grupo de referencia conserva línea de muestra y extremos UTC desordenados" {
-    let report = analyze(reference_text(), text_query())?
-    assert report.groupCount == 5
+test "Códigos de error distintos no se agrupan; repeticiones exactas sí" {
+    let text = "2026-01-01T10:02:00Z ERROR [api] HTTP error 404\n2026-01-01T10:01:00Z ERROR [api] HTTP error 500\n2026-01-01T10:00:00Z ERROR [api] HTTP error 404"
+    let report = analyze(text, text_query())?
+    assert report.groupCount == 2
     let first = report.groups.get(0)?
-    assert first.template == "Pedido <n>"
-    assert first.sampleLine == 2
+    assert first.template == "HTTP error 404"
+    assert first.sampleLine == 1
     assert first.count == 2
-    assert first.firstUtc == .Some("2026-01-01T10:01:05Z")
-    assert first.lastUtc == .Some("2026-01-01T10:01:45Z")
+    assert first.firstUtc == .Some("2026-01-01T10:00:00Z")
+    assert first.lastUtc == .Some("2026-01-01T10:02:00Z")
     assert (analyze(reference_text(), filter_json("", "", "456", "", ""))?).groupCount == 1
 }
 

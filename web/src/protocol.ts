@@ -1,4 +1,4 @@
-export const maxFile = 2 * 1024 * 1024
+export const maxFile = 8 * 1024 * 1024
 export const levels = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL', 'UNKNOWN'] as const
 export type Format = 'csv' | 'jsonl' | 'text'
 export interface Filters {
@@ -8,11 +8,14 @@ export interface Filters {
   fromUtc: string
   toUtc: string
 }
-export interface Query extends Filters { version: 1; format: Format }
+export interface Query extends Filters { version: 1; format: Format; groupLine: number; page: number; detailLine: number }
 export interface Count { name: string; count: number }
 export interface Group {
   level: string; service: string; template: string; truncated: boolean
   count: number; sampleLine: number; firstUtc: string | null; lastUtc: string | null
+}
+export interface LogRow {
+  line: number; timeUtc: string | null; level: string; service: string; message: string; truncated: boolean
 }
 export interface Bucket {
   startUtc: string; clipped: boolean; count: number; warn: number; error: number; fatal: number
@@ -23,6 +26,7 @@ export interface Report {
   accepted: number; rejected: number; matched: number; undated: number
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
+  rows: LogRow[]; rowCount: number; page: number; groupLine: number; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
 }
 export interface DomainFailure extends Diagnosis {
   version: 1; ok: false; limit: string | null
@@ -48,7 +52,7 @@ const limits = new Set(['queryBytes', 'containsBytes', 'lineBytes', 'fileBytes',
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
-const uint = (value: unknown, max = 20_000, min = 0): value is number =>
+const uint = (value: unknown, max = 80_000, min = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 const position = (line: unknown, byteOffset: unknown) =>
   (line === null || uint(line, maxFile + 1, 1)) && (byteOffset === null || uint(byteOffset, maxFile))
@@ -70,8 +74,8 @@ export function parseResult(value: unknown, format: Format): Result {
     return value as unknown as DomainFailure
   }
   const { accepted, rejected, matched, undated, groupCount, bucketMinutes, warningCount } = value
-  if (value.ok !== true || value.format !== format || !uint(accepted, 20_000, 1) || !uint(rejected) ||
-      accepted + rejected > 20_000 || !uint(matched, accepted) || !uint(undated, matched) ||
+  if (value.ok !== true || value.format !== format || !uint(accepted, 80_000, 1) || !uint(rejected) ||
+      accepted + rejected > 80_000 || !uint(matched, accepted) || !uint(undated, matched) ||
       !uint(groupCount, matched) || (matched > 0 && groupCount === 0) ||
       !uint(bucketMinutes, 20_000_000, 1) || (bucketMinutes & (bucketMinutes - 1)) !== 0 ||
       !uint(warningCount, accepted * 3)) throw bad()
@@ -106,5 +110,13 @@ export function parseResult(value: unknown, format: Format): Result {
   if (!Array.isArray(value.diagnostics) || value.diagnostics.length > Math.min(10, warningCount + rejected) ||
       !value.diagnostics.every(item => record(item) && member(diagnostics, item.code) &&
         position(item.line, item.byteOffset))) throw bad()
+  const row = (item: unknown, max: number): item is LogRow => record(item) &&
+    uint(item.line, maxFile + 1, 1) && (item.timeUtc === null || utc(item.timeUtc)) &&
+    level(item.level) && text(item.service, 128) && text(item.message, max) && typeof item.truncated === 'boolean'
+  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) ||
+      !Array.isArray(value.rows) || value.rows.length !== Math.max(0, Math.min(20, value.rowCount - value.page * 20)) ||
+      !value.rows.every(item => row(item, 2048)) || (value.detail !== null && !row(value.detail, 65536)) ||
+      typeof value.detailRawTruncated !== 'boolean' ||
+      (value.detail === null ? value.detailRaw !== null || value.detailRawTruncated : !text(value.detailRaw, 32768))) throw bad()
   return value as unknown as Report
 }

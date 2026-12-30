@@ -22,7 +22,7 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
     const reply = await exercise(page, [reference[format]], format)
     const [report] = reply.results as Record<string, unknown>[]
     expect(report).toMatchObject({
-      accepted: 6, rejected: 0, matched: 6, undated: 2, groupCount: 5, format,
+      accepted: 6, rejected: 0, matched: 6, undated: 2, groupCount: 6, format,
       levels: [
         { name: 'TRACE', count: 0 }, { name: 'DEBUG', count: 0 }, { name: 'INFO', count: 1 },
         { name: 'WARN', count: 1 }, { name: 'ERROR', count: 3 }, { name: 'FATAL', count: 0 },
@@ -36,13 +36,14 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
     })
     const groups = report.groups as Record<string, unknown>[]
     const lineOffset = format === 'csv' ? 1 : 0
-    expect(groups[0]).toEqual({
-      level: 'ERROR', service: 'api', template: 'Pedido <n>', truncated: false,
-      count: 2, sampleLine: 2 + lineOffset, firstUtc: '2026-01-01T10:01:05Z',
+    expect(groups.find(g => g.template === 'Pedido 123')).toEqual({
+      level: 'ERROR', service: 'api', template: 'Pedido 123', truncated: false,
+      count: 1, sampleLine: 2 + lineOffset, firstUtc: '2026-01-01T10:01:45Z',
       lastUtc: '2026-01-01T10:01:45Z',
     })
     const normalized = {
       ...report, format: null, groups: groups.map(g => ({ ...g, sampleLine: Number(g.sampleLine) - lineOffset })),
+      rows: (report.rows as Record<string, unknown>[]).map(row => ({ ...row, line: Number(row.line) - lineOffset })),
     }
     if (previous !== undefined) expect(normalized).toEqual(previous)
     previous = normalized

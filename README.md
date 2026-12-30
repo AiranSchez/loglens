@@ -1,4 +1,4 @@
-# LogLens
+# LogLens · 0.2.0
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -42,6 +42,8 @@ vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
 
 En CSV y JSONL, las claves reconocidas son `message/msg/line`,
 `timestamp/time/ts`, `level/severity` y `service/app/source`.
+También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
+
 La fecha y los demás metadatos son opcionales. Ejemplos artificiales:
 
 ```text
@@ -58,12 +60,16 @@ timestamp,level,service,message
 {"timestamp":"2026-01-01T10:01:05Z","level":"ERROR","service":"api","message":"Aviso sintético"}
 ```
 
-Un archivo UTF-8 de hasta **2 MiB**, **20 000 registros** no vacíos,
+Un archivo UTF-8 de hasta **8 MiB**, **80 000 registros** no vacíos,
 **64 KiB** por línea o campo CSV, **128 columnas**, y **256 servicios** con
 hasta **128 bytes** por nombre. La búsqueda es literal y distingue mayúsculas
 y acentos (hasta 256 bytes UTF-8). Las fechas se muestran en UTC; al filtrar
 por rango, el inicio se incluye y el final no. Los eventos sin fecha no
 coinciden con un rango temporal.
+
+## Explorar incidencias
+
+Los grupos conservan los números y códigos de error y solo normalizan los espacios. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
 
 ## Privacidad y descarga
 

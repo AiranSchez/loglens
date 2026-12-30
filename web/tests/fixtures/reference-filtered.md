@@ -40,11 +40,12 @@ Formato: Texto plano
 | cola | 0 |
 | &#40;sin servicio&#41; | 0 |
 
-## Grupos · 1 de 1
+## Grupos · 2 de 2
 
 | Nivel | Servicio | Plantilla | Coincidencias | Línea | Primera UTC | Última UTC |
 | --- | --- | --- | --- | --- | --- | --- |
-| ERROR | api | Pedido &#60;n&#62; | 2 | 2 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:45Z |
+| ERROR | api | Pedido 123 | 1 | 2 | 2026-01-01T10:01:45Z | 2026-01-01T10:01:45Z |
+| ERROR | api | Pedido 456 | 1 | 3 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:05Z |
 
 ## Cronología UTC · intervalos de 1 min
 

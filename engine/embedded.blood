@@ -1,0 +1,43 @@
+namespace loglens
+
+fn parsed_json(bytes: [u8]) -> Option<std.json.Value> {
+    try { .Some(std.json.decode_value_bytes(bytes, 16)?) } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+fn embedded_json(message: str) -> Option<std.json.Value> {
+    let bytes = std.bytes.of_str(trim_field(message))
+    if bytes.len() == 0 { return .None }
+    if bytes[0] == '{' { return parsed_json(bytes) }
+    if bytes.len() < 10 || (std.text.from_utf8_slice(bytes[..8]) ?? "") != "message=" || bytes[8] != '"' {
+        return .None
+    }
+    let end: u64 = 9
+    while end < bytes.len() {
+        if bytes[end] == '\\' { end = end + 2; continue }
+        if bytes[end] == '"' {
+            let .Some(quoted) = parsed_json(bytes[8..end + 1]) else { return .None }
+            let .Some(inner) = quoted.as_str() else { return .None }
+            return parsed_json(std.bytes.of_str(inner))
+        }
+        end = end + 1
+    }
+    .None
+}
+
+fn enrich(move fields: Fields) -> Fields {
+    let .Some(doc) = embedded_json(fields.message) else { return fields }
+    if !(doc is .Object { .. }) { return fields }
+    let (message, _) = json_field(doc, ["message", "msg", "line", "Message", "Msg", "Line", "@m"])
+    if trim_field(message) == "" { return fields }
+    let (timestamp, _) = json_field(doc, ["timestamp", "time", "ts", "Timestamp", "Time", "Ts", "@t"])
+    let (level, _) = json_field(doc, ["level", "severity", "LogLevel", "Level", "Severity", "@l"])
+    let (service, _) = json_field(doc, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category"])
+    Fields {
+        message,
+        timestamp: if fields.timestamp == "" || (time_ns(fields.timestamp) is .None && time_ns(timestamp) is .Some(_)) { timestamp } else { fields.timestamp.clone() },
+        level: if fields.level == "" { level } else { fields.level.clone() },
+        service: if fields.service == "" { service } else { fields.service.clone() },
+    }
+}

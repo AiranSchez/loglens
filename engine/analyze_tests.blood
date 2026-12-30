@@ -47,11 +47,11 @@ test "Límites exactos: búsqueda, consulta, línea, archivo y registros" {
     assert domain_for(std.text.repeat("x", 65536), base) == "OK"
     assert domain_for(std.text.repeat("x", 65537), base) == "LIMIT"
     let line = "${std.text.repeat(" ", 65534)}x\n"
-    let file = std.text.repeat(line, 32)
+    let file = std.text.repeat(line, 128)
     assert domain_for(file, base) == "OK"
     assert domain_for("${file}x", base) == "LIMIT"
-    assert domain_for(std.text.repeat("x\n", 20000), base) == "OK"
-    assert domain_for(std.text.repeat("x\n", 20001), base) == "LIMIT"
+    assert domain_for(std.text.repeat("x\n", 80000), base) == "OK"
+    assert domain_for(std.text.repeat("x\n", 80001), base) == "LIMIT"
 }
 
 test "Límites exactos: servicio y número de servicios" {

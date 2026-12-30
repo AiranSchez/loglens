@@ -53,6 +53,9 @@ let applied: Query | undefined
 let failed = false
 let downloadError = false
 let waitingFormat = false
+let groupLine = 0
+let page = 0
+let detailLine = 0
 let downloadURL: string | undefined
 
 function announce(message: string, error = false): void {
@@ -71,7 +74,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(),
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, page, detailLine,
   }
 }
 
@@ -94,6 +97,9 @@ function updateControls(): void {
   const stale = working || failed || filtersChanged()
   previousResult.hidden = !report || !stale
   download.disabled = !report || stale || downloadError
+  view.querySelectorAll<HTMLButtonElement>('[data-explorer]').forEach(button => {
+    button.disabled = working || stale || failed || button.dataset.boundary === 'true'
+  })
 }
 
 function releaseDownload(): void {
@@ -129,6 +135,7 @@ function clearReport(): void {
   failed = false
   downloadError = false
   filters.reset()
+  groupLine = page = detailLine = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
   results.hidden = true
@@ -191,7 +198,20 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       selectOptions(service, report.services.map(item => item.name), name => name)
       filtersPanel.hidden = false
       results.hidden = false
-      renderReport(view, report)
+      groupLine = report.groupLine
+      page = report.page
+      detailLine = report.detail?.line ?? 0
+      renderReport(view, report, selection => {
+        if (busy() || filtersChanged() || !session?.opened) return
+        if (selection.group !== undefined) { groupLine = selection.group; page = 0; detailLine = 0 }
+        if (selection.page !== undefined) { page = selection.page; detailLine = 0 }
+        if (selection.detail !== undefined) detailLine = selection.detail
+        send(session, queryFor(session.opened))
+      })
+      if (current.query.groupLine || current.query.page || current.query.detailLine) {
+        const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
+        target?.scrollIntoView({ block: 'start' })
+      }
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
       announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)
@@ -246,7 +266,7 @@ function choose(files: File[]): void {
   }
   const next = files[0]
   if (next.size > maxFile) {
-    rejectSelection('El archivo supera el máximo de 2 MiB.')
+    rejectSelection('El archivo supera el máximo de 8 MiB.')
     return
   }
   const explicit = format.value
@@ -311,7 +331,7 @@ const errorLabels: Record<string, string> = {
 }
 const limitLabels: Record<string, string> = {
   queryBytes: '4 KiB por consulta', containsBytes: '256 bytes de búsqueda',
-  lineBytes: '64 KiB por línea', fileBytes: '2 MiB por archivo', records: '20 000 registros',
+  lineBytes: '64 KiB por línea', fileBytes: '8 MiB por archivo', records: '80 000 registros',
   services: '256 servicios', serviceBytes: '128 bytes por servicio',
   fieldBytes: '64 KiB por campo CSV', columns: '128 columnas',
 }
@@ -354,6 +374,7 @@ drop.addEventListener('drop', e => {
 function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
+  groupLine = page = detailLine = 0
   const query = queryFor(current.opened)
   if (encoder.encode(query.contains).length > 256) {
     failed = true

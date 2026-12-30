@@ -100,8 +100,8 @@ test('Varios archivos y límites no presentan un resumen parcial', async ({ page
     document.querySelector('#drop')!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: dt }))
   })
   await expect(page.getByRole('status')).toHaveText('Selecciona un solo archivo.')
-  await upload(page, Buffer.alloc(2 * 1024 * 1024 + 1, 120))
-  await expect(page.getByRole('status')).toContainText('2 MiB')
+  await upload(page, Buffer.alloc(8 * 1024 * 1024 + 1, 120))
+  await expect(page.getByRole('status')).toContainText('8 MiB')
   await upload(page, 'ERROR cabecera\n' + 'x'.repeat(65537))
   await expect(page.getByRole('status')).toContainText('64 KiB por línea')
   await expect(page.getByRole('heading', { name: 'Resultados' })).toBeHidden()
@@ -147,9 +147,9 @@ test('Chromium: latencia de vista y pico lineal en 1 MiB y en el límite', async
 
   // ASCII en esta muestra para que la padding mida exactamente bytes UTF-8.
   const small = sample(1048576, 10_000, 10, 100)
-  const large = sample(2097152, 20_000, 256, 20_000)
+  const large = sample(8388608, 80_000, 256, 80_000)
   expect(Buffer.byteLength(small)).toBe(1048576)
-  expect(Buffer.byteLength(large)).toBe(2097152)
+  expect(Buffer.byteLength(large)).toBe(8388608)
   await page.goto('./')
   await expect(page.getByRole('status')).toHaveText(readyText)
   const apply = page.getByRole('button', { name: 'Aplicar filtros' })
@@ -163,8 +163,8 @@ test('Chromium: latencia de vista y pico lineal en 1 MiB y en el límite', async
     await expect(state).toContainText('100 coincidencias', { timeout: 10_500 })
   }
   await upload(page, large)
-  await expect(state).toContainText('20000 coincidencias', { timeout: 10_500 })
-  await search.fill('t19842 ')
+  await expect(state).toContainText('80000 coincidencias', { timeout: 10_500 })
+  await search.fill('t79842 ')
   await apply.click()
   await expect(state).toContainText('1 coincidencia', { timeout: 10_500 })
 
@@ -214,5 +214,5 @@ test('El límite de 10 segundos descarta la sesión y permite volver a abrir', a
   await page.getByRole('button', { name: 'Reiniciar motor' }).click()
   await expect(page.getByRole('status')).toHaveText(readyText)
   await upload(page, 'INFO sesión nueva')
-  await expect(page.getByRole('cell', { name: 'sesión nueva' })).toBeVisible()
+  await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'sesión nueva' })).toBeVisible()
 })

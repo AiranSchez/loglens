@@ -63,10 +63,10 @@ test('Arrastre CSV, reemplazo por JSONL y limpieza sin conservar el informe ante
   await ready(page)
   await drop(page, [{ name: referenceNames.csv, contents: reference.csv }])
   await expect(page.getByRole('status')).toHaveText('CSV: 6 coincidencias · 0 descartes.')
-  await expect(page.getByRole('cell', { name: 'Pedido <n>' })).toBeVisible()
+  await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'Pedido 123' })).toBeVisible()
   await choose(page, { name: 'reemplazo.NDJSON', contents: '{"message":"archivo B"}' })
   await expect(page.getByRole('status')).toHaveText('JSONL: 1 coincidencia · 0 descartes.')
-  await expect(page.getByRole('cell', { name: 'Pedido <n>' })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: 'Pedido 123' })).toHaveCount(0)
   expect(await download(page)).not.toContain('Pedido')
   await page.getByRole('button', { name: 'Limpiar' }).click()
   await expect(page.getByRole('status')).toContainText('Vista limpia')
@@ -131,8 +131,52 @@ test('Cancelar una lectura pendiente no deja que sus bytes reemplacen la siguien
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(page.getByRole('status')).toContainText('Análisis cancelado')
   await choose(page, { name: 'nuevo.log', contents: 'INFO archivo nuevo' })
-  await expect(page.getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
+  await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('release-synthetic-read')))
   await expect(page.getByRole('cell', { name: 'archivo pendiente' })).toHaveCount(0)
-  await expect(page.getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
+  await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
+})
+
+
+test('Explorador: códigos distintos, grupo seleccionable, detalle y páginas', async ({ page }) => {
+  await ready(page)
+  const logs = [
+    ...Array.from({ length: 23 }, () => 'ERROR [api] HTTP error 404'),
+    'ERROR [api] HTTP error 500',
+  ].join('\n')
+  await choose(page, { name: 'synthetic.log', contents: logs })
+  const groups = page.getByRole('table', { name: /Grupos/ })
+  await expect(groups.getByRole('cell', { name: 'HTTP error 404' })).toBeVisible()
+  await expect(groups.getByRole('cell', { name: 'HTTP error 500' })).toBeVisible()
+  await groups.getByRole('row').filter({ hasText: 'HTTP error 404' }).getByRole('button', { name: 'Ver registros' }).click()
+  await expect(page.getByText('Registros 1–20 de 23')).toBeVisible()
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByText('Registros 21–23 de 23')).toBeVisible()
+  await page.getByRole('table', { name: 'Registros', exact: true }).getByRole('button', { name: 'Detalle' }).last().click()
+  await expect(page.getByRole('heading', { name: 'Detalle · línea 23' })).toBeVisible()
+  await expect(page.locator('.log-detail pre').first()).toHaveText('HTTP error 404')
+  await expect(page.locator('.log-detail pre').last()).toHaveText('ERROR [api] HTTP error 404')
+  await page.getByRole('button', { name: 'Todos los grupos' }).click()
+  await expect(page.getByText('Registros 1–20 de 24')).toBeVisible()
+})
+
+test('Explorador: importar JSON .NET y CSV con Line JSON de Grafana', async ({ page }) => {
+  await ready(page)
+  const line = { Timestamp: '2026-01-01T10:00:00Z', LogLevel: 'Error', Message: 'Error real de ejemplo', Category: 'Example.Api' }
+  await choose(page, {name: 'dotnet.jsonl', contents: JSON.stringify(line)})
+  const rows = page.getByRole('table', {name: 'Registros', exact: true})
+  await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
+  await expect(rows.getByRole('cell', {name: 'Example.Api'})).toBeVisible()
+  await expect(rows.getByRole('cell', {name: 'ERROR', exact: true})).toBeVisible()
+  await rows.getByRole('button', {name: 'Detalle'}).click()
+  await expect(page.locator('.log-detail pre').last()).toHaveText(JSON.stringify(line))
+  const csv = 'Time,Line\n2026-01-01T10:00:00Z,"' + JSON.stringify(line).replaceAll('"','""') + '"'
+  await choose(page, {name: 'grafana.csv', contents: csv})
+  await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
+  const logfmt = 'message=' + JSON.stringify(JSON.stringify(line)) + ' '
+  const lokiCsv = 'Time,Line\n2026-01-01T10:00:00Z,"' + logfmt.replaceAll('"','""') + '"'
+  await choose(page, {name: 'loki.csv', contents: lokiCsv})
+  await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
 })

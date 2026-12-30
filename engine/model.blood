@@ -9,6 +9,9 @@ struct Query {
     contains: str
     fromUtc: str
     toUtc: str
+    groupLine: u64 = 0
+    page: u64 = 0
+    detailLine: u64 = 0
 }
 
 @derive(std.Json)
@@ -34,6 +37,16 @@ struct Group {
     sampleLine: u64
     firstUtc: Option<str>
     lastUtc: Option<str>
+}
+
+@derive(std.Json)
+struct LogRow {
+    line: u64
+    timeUtc: Option<str>
+    level: str
+    service: str
+    message: str
+    truncated: bool
 }
 
 @derive(std.Json)
@@ -66,6 +79,13 @@ struct Report {
     bucketMinutes: u64 = 1
     diagnostics: Vec<Diagnostic> = Vec.new()
     warningCount: u64 = 0
+    rows: Vec<LogRow> = Vec.new()
+    rowCount: u64 = 0
+    page: u64 = 0
+    groupLine: u64 = 0
+    detail: Option<LogRow> = .None
+    detailRaw: Option<str> = .None
+    detailRawTruncated: bool = false
 }
 
 struct Event {

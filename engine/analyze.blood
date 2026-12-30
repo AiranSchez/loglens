@@ -9,6 +9,7 @@ fn query_model(request: [u8]) -> Query fails { DomainError } {
         fail domain("BAD_QUERY")
     }
     if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
+    if q.page > 10000 { fail domain("BAD_QUERY") }
     if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
     q
 }
@@ -34,6 +35,7 @@ struct Filter {
 struct Analysis {
     report: Report
     filter: Filter
+    detailLine: u64
     services: Vec<ServiceCount> = Vec.new()
     items: Vec<GroupItem> = Vec.new()
     incidents: Vec<Incident> = Vec.new()
@@ -73,13 +75,19 @@ fn matches(f: Filter, e: Event) -> bool {
     true
 }
 
-fn count_event(mut analysis: Analysis, event: Event, offset: u64) -> () fails { DomainError } {
+fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> () fails { DomainError } {
     analysis.report.accepted = analysis.report.accepted + 1
     check_records(analysis.report, event.line, offset)?
     let hit = matches(analysis.filter, event)
     if hit {
+        if event.line == analysis.detailLine {
+            let end = std.num.min(raw.len(), 32768)
+            while end < raw.len() && end > 0 && (raw[end] & 192) == 128 { end = end - 1 }
+            analysis.report.detailRaw = .Some(std.text.from_utf8_slice(raw[..end]) ?? "")
+            analysis.report.detailRawTruncated = end != raw.len()
+        }
         analysis.items.push(GroupItem {
-            level: event.level.clone(), service: event.service.clone(), template: template_for(event.message),
+            level: event.level.clone(), service: event.service.clone(), template: template_for(event.message), message: event.message.clone(),
             line: event.line, time: event.time,
         })
         let order = level_order(event.level)
@@ -118,12 +126,12 @@ fn compare_service(a: ServiceCount, b: ServiceCount) -> std.Ordering {
 fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     let q = query_model(request)?
     let filter = filters(q)?
-    if file.len() > 2097152 { fail limit("fileBytes", .None, .None) }
+    if file.len() > 8388608 { fail limit("fileBytes", .None, .None) }
     try { std.bytes.validate_utf8(file)? } catch {
         std.Malformed { at } => fail DomainError { code: "INVALID_UTF8", byteOffset: .Some(at) }
     }
     let bom = csv.bom_len(file)
-    let analysis = Analysis { report: start_report(q.format), filter }
+    let analysis = Analysis { report: start_report(q.format), filter, detailLine: q.detailLine }
     match q.format {
         "csv" => read_csv(file[bom..], bom, mut analysis)?,
         _ => read_lines(file[bom..], bom, q.format == "jsonl", mut analysis)?,
@@ -136,6 +144,11 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
         analysis.report.services.push(Count { name: entry.name.clone(), count: entry.matched })
     }
     groups(mut analysis.items, mut analysis.report)
+    explore(mut analysis.items, q, mut analysis.report)
+    if analysis.report.detail is .None {
+        analysis.report.detailRaw = .None
+        analysis.report.detailRawTruncated = false
+    }
     add_timeline(mut analysis.incidents, mut analysis.report)
     analysis.report
 }
@@ -150,13 +163,13 @@ fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () 
         let raw = bytes[start..end]
         let event = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
             else { text_event(raw, line, offset)? }
-        if event is .Some(e) { count_event(mut analysis, e, offset)? }
+        if event is .Some(e) { count_event(mut analysis, e, offset, raw)? }
         line = line + 1
     }
 }
 
 fn check_records(report: Report, line: u64, offset: u64) -> () fails { DomainError } {
-    if report.accepted + report.rejected > 20000 {
+    if report.accepted + report.rejected > 80000 {
         fail limit("records", .Some(line), .Some(offset))
     }
 }

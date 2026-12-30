@@ -2,7 +2,15 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
-## Estado actual: PASA P0a–P6 · MVP local, sin publicar
+## V0.2 · 30 de diciembre de 2026
+
+- Explorador de registros paginado (20 por página), selección de grupo y detalle del mensaje/registro original bajo petición. El registro crudo se acota a 32 KiB con indicador de truncamiento. Los datos se procesan íntegramente en Blood y no salen del navegador.
+- Grupos conservan códigos numéricos; caso 404/500 separado. Importación .NET JSONL y CSV de Grafana/Loki con JSON o mensaje logfmt escapado, incluyendo rescate del timestamp ISO interno. Fixtures exclusivamente sintéticos.
+- Nuevo límite: 8 MiB y 80 000 registros. Los demás límites siguen vigentes. En Chromium, la muestra sintética de 8 MiB con 80 000 registros, 256 servicios y 80 000 plantillas tardó 178,8 ms al abrir y 57,3 ms al consultar; pico lineal de 1273 páginas (79,56 MiB). La muestra de 1 MiB tuvo medianas de 27,1 y 7,1 ms respectivamente. No generalizar estas cifras a todos los equipos o formatos.
+- Verificación final: 31/31 tests Blood en VM (2 en caché en la última ejecución) y 31/31 en nativo, check y lint sin hallazgos, TypeScript estricto y build de producción. Playwright: 64 pruebas pasaron en Chromium, Firefox y WebKit; dos benchmarks omitidos intencionalmente en los navegadores distintos de Chromium, 0 fallos. Se verificaron también los flujos de privacidad y cancelación.
+- No se añadieron dependencias de ejecución, no se desplegó la web ni se probaron logs reales. La prueba de rendimiento está en tests/package.spec.ts.
+
+## Histórico · PASA P0a–P6 · MVP V0.1 local, sin publicar
 
 ### Reanudación · 2026-12-30 (JST)
 
