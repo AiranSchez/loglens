@@ -1,6 +1,6 @@
 import { t, locale, currentLanguage, setLanguage } from './i18n'
 import { statusCopy, investigationCopy } from './status-copy'
-import { demoFile } from './demo'
+import { demoFile, demoBytes } from './demo'
 import './styles.css'
 import './pulse-workbench.css'
 import './pulse-motion.css'
@@ -87,7 +87,8 @@ const unknownFormat = 'No se reconoce la extensión. Elige el formato para abrir
 let session: Session | undefined
 let lastSession = 0
 let source: File | undefined
-let demoSource: ReturnType<typeof demoFile> | undefined
+const demoFiles = new WeakSet<File>()
+const pendingDemoBytes = new WeakMap<File, ArrayBuffer>()
 let report: Report | undefined
 let applied: Query | undefined
 let failed = false
@@ -163,7 +164,7 @@ function updateControls(): void {
   demo.disabled = !session?.ready || working
   byId('picker-caption').textContent = source ? t('Cambiar archivo','Change file') : t('Seleccionar archivo','Choose file')
   drop.classList.toggle('has-report', Boolean(report))
-  byId('sample-indicator').hidden = !report || !demoSource || source !== demoSource.file
+  byId('sample-indicator').hidden = !report || !source || !demoFiles.has(source)
   cancel.hidden = !working
   clear.hidden = !source && !report
   retry.hidden = session !== undefined
@@ -526,7 +527,9 @@ async function open(current: Session, data: File, chosen: Format): Promise<void>
   announce('Leyendo archivo…')
   updateControls()
   try {
-    const bytes = demoSource?.file === data ? demoSource.bytes.slice(0) : await readFile(current, data)
+    // WebKit can reject FileReader for generated blobs while offline.
+    const bytes = demoFiles.has(data) ? pendingDemoBytes.get(data) ?? demoBytes() : await readFile(current, data)
+    pendingDemoBytes.delete(data)
     if (session !== current) return
     current.reading = false
     current.opened = chosen
@@ -560,8 +563,10 @@ function explain(problem: DomainFailure): string {
 
 demo.addEventListener('click', () => {
   format.value = ''
-  demoSource = demoFile()
-  choose([demoSource.file])
+  const {file: sample, bytes} = demoFile()
+  demoFiles.add(sample)
+  pendingDemoBytes.set(sample, bytes)
+  choose([sample])
 })
 file.addEventListener('change', () => {
   const files = Array.from(file.files ?? [])
@@ -699,7 +704,7 @@ function clearBriefImage(): void {
 
 function refreshBrief(): void {
   if (!report || !applied || briefOpen.disabled) return
-  currentBrief = buildBrief(report, applied, briefDetails.checked, source === demoSource?.file)
+  currentBrief = buildBrief(report, applied, briefDetails.checked, source !== undefined && demoFiles.has(source))
   briefWarning.hidden = !briefDetails.checked
   briefPreview.dataset.context = String(briefDetails.checked)
   briefStatus.textContent = ''

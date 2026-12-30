@@ -323,7 +323,7 @@ export const japanese: Readonly<Record<string, string>> = {
   "Import limits": "インポート制限",
   "One file, up to 100 MiB and 500,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services. Large files may require a desktop computer.": "ファイル1つ、最大100 MiB・50万件。1行またはCSVフィールドは64 KiB、最大128列・256サービス。大きいファイルはPCを推奨します。",
   "No file at hand?": "ファイルが手元にない場合",
-  "Explore a synthetic example with repeated activity and a recovered incident.": "定常ログと復旧したインシデントが含まれるサンプルを調査できます。",
+  "55,000 synthetic records · 6 hours of activity, incidents and recoveries.": "55,000件のサンプルログ · 6時間の活動、インシデント、復旧。",
   "Try the demo": "デモを試す",
   "Cancel": "キャンセル",
   "Clear": "クリア",

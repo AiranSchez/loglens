@@ -1,4 +1,4 @@
-# LogLens · 0.9.7
+# LogLens · 0.9.8
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -29,7 +29,7 @@ npm run preview
 ```
 
 Abre [http://127.0.0.1:4173/loglens/](http://127.0.0.1:4173/loglens/).
-La mesa de análisis muestra primero las gráficas; el resumen y los accesos a incidencias, cronología, estadísticas y originales siguen disponibles, con navegación lateral en pantallas amplias y apilada en móviles. Estadísticas presenta distribuciones por niveles y servicios, errores y advertencias y patrones repetidos. Originales ofrece una lista paginada con detalle en línea y copia explícita del registro original. Cambiar entre vistas no reanaliza el archivo; investigar un patrón abre sus registros. Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (58 registros, una incidencia recuperada y 48 registros de rutina probable). El selector ES/EN/日本語 cambia la interfaz y las descargas sin descartar el archivo ni volver a analizarlo. Se guardan únicamente las preferencias de idioma, paleta y modo de color; nunca los logs.
+La mesa de análisis muestra primero las gráficas; el resumen y los accesos a incidencias, cronología, estadísticas y originales siguen disponibles, con navegación lateral en pantallas amplias y apilada en móviles. Estadísticas presenta distribuciones por niveles y servicios, errores y advertencias y patrones repetidos. Originales ofrece una lista paginada con detalle en línea y copia explícita del registro original. Cambiar entre vistas no reanaliza el archivo; investigar un patrón abre sus registros. Pulsa **Probar demo** para explorar un fichero sintético generado en el navegador (55.000 registros, seis horas de actividad de nueve servicios ficticios, picos de incidencias y recuperaciones). El selector ES/EN/日本語 cambia la interfaz y las descargas sin descartar el archivo ni volver a analizarlo. Se guardan únicamente las preferencias de idioma, paleta y modo de color; nunca los logs.
 
 Para desarrollo, `npm run dev` usa el puerto 5173. Si cambias el motor,
 vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
@@ -282,3 +282,7 @@ su comportamiento.
 ## Radar 0.9.7
 
 El radar representa los intervalos UTC del motor Blood en tres bandas, FATAL, ERROR y WARN. La intensidad es relativa al máximo de cada nivel; el porcentaje del intervalo prioritario se calcula sobre los registros fechados de ERROR/FATAL (o WARN si no hay ERROR/FATAL). Se muestra el recuento exacto y se puede investigar mediante clic, flechas y Enter. No se infieren causas ni se traducen nombres de niveles, el lenguaje Blood o los mensajes originales. El zoom se ha retirado: el clic en las gráficas y los filtros temporales siguen disponibles.
+
+## Demo 0.9.8
+
+El ejemplo genera 55.000 registros JSONL de seis horas en el navegador, con aproximadamente 80 MB de datos estructurados. Incluye nueve servicios ficticios, actividad periódica, tráfico variable, 1.032 WARN, 176 ERROR y 5 FATAL, con operaciones vinculadas, recuperaciones y fallos sin recuperación. No contiene registros reales ni requiere descargar un fichero de ejemplo. Se analiza con el mismo motor Blood que cualquier archivo importado.
