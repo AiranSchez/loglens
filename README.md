@@ -1,4 +1,4 @@
-# LogLens · 0.9.6
+# LogLens · 0.9.7
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -87,7 +87,7 @@ coinciden con un rango temporal.
 
 ## Explorar incidencias
 
-Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El diagnóstico muestra recuentos de errores y advertencias, periodo observado, registros y repeticiones. La cronología usa TanStack Charts 1.7.2 (SVG, sin framework) para representar todos los registros fechados y, en una escala separada con el mismo eje UTC, errores y advertencias por intervalo. Los colores apilados distinguen otros niveles, WARN y ERROR/FATAL; el zoom sincronizado solo cambia la vista, y seleccionar una barra investiga ese intervalo sin perder los filtros anteriores. La tabla exacta ofrece el mismo acceso mediante botones. Se muestran hasta 50 grupos por nivel de incidencia (FATAL, ERROR y WARN); se indica el total si hay más. El explorador y las tablas detalladas se abren bajo petición. Las repeticiones son registros adicionales dentro de un mismo grupo (nivel, servicio y mensaje o plantilla), no duplicados exactos del archivo. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
+Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El diagnóstico muestra recuentos de errores y advertencias, periodo observado, registros y repeticiones. La cronología usa TanStack Charts 1.7.2 (SVG, sin framework) para representar todos los registros fechados y, en una escala separada con el mismo eje UTC, errores y advertencias por intervalo. Los colores apilados distinguen otros niveles, WARN y ERROR/FATAL; seleccionar una barra investiga ese intervalo sin perder los filtros anteriores. La tabla exacta ofrece el mismo acceso mediante botones. Se muestran hasta 50 grupos por nivel de incidencia (FATAL, ERROR y WARN); se indica el total si hay más. El explorador y las tablas detalladas se abren bajo petición. Las repeticiones son registros adicionales dentro de un mismo grupo (nivel, servicio y mensaje o plantilla), no duplicados exactos del archivo. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
 
 ## Privacidad y descarga
 
@@ -275,6 +275,10 @@ su comportamiento.
 
 ## Interfaz 0.9.6
 
-- Las gráficas son la vista inicial al importar un archivo: volumen y niveles de incidencia, zoom compartido y acceso a los registros.
+- Las gráficas son la vista inicial al importar un archivo: volumen, niveles de incidencia y acceso a los registros.
 - Cronología con eventos desplegables y movimiento breve que respeta `prefers-reduced-motion`.
 - Paletas Pulse, Ocean, Ember e Iris, modo claro/oscuro e idiomas español, inglés y japonés. Se guardan únicamente estas preferencias en el navegador; los registros siguen siendo locales.
+
+## Radar 0.9.7
+
+El radar representa los intervalos UTC del motor Blood en tres bandas, FATAL, ERROR y WARN. La intensidad es relativa al máximo de cada nivel; el porcentaje del intervalo prioritario se calcula sobre los registros fechados de ERROR/FATAL (o WARN si no hay ERROR/FATAL). Se muestra el recuento exacto y se puede investigar mediante clic, flechas y Enter. No se infieren causas ni se traducen nombres de niveles, el lenguaje Blood o los mensajes originales. El zoom se ha retirado: el clic en las gráficas y los filtros temporales siguen disponibles.

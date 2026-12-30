@@ -405,5 +405,16 @@ export const japanese: Readonly<Record<string, string>> = {
   "Select a bar to investigate.": "バーを選択して詳細を調査。",
   "Peak intervals": "ピーク区間",
   "View volume peaks": "ログ量の急増を見る",
-  "UTC · Select a bar for details": "UTC · バーを選択して詳細を表示"
+  "UTC · Select a bar for details": "UTC · バーを選択して詳細を表示",
+  "Incidents detected": "インシデントを検出",
+  "No recognized ERROR, FATAL or WARN": "ERROR、FATAL、WARN は検出されませんでした",
+  "Source with most ERROR / FATAL": "ERROR / FATAL が最も多いソース",
+  "Source with most WARN": "WARN が最も多いソース",
+  "Incident radar": "インシデントレーダー",
+  "Inspect priority interval": "優先区間を調査",
+  "Relative intensity within each level. Select an interval to investigate.": "各レベル内の相対的なログ量を表示。区間を選択して調査できます。",
+  "of dated WARN records": "日時付きWARNの割合",
+  "of dated ERROR / FATAL records": "日時付きERROR / FATALの割合",
+  "Priority: most ERROR / FATAL, then WARN": "ERROR / FATALが最も多い区間を優先し、次にWARNで判定",
+  "Radar intervals": "レーダーの時間区間"
 }

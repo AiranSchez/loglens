@@ -30,8 +30,8 @@ export function buildBrief(report: Report, query: Query, details: boolean, demo 
     heading: t('Resultado', 'Result'),
     rows: [
       row(t('Registros en la selección', 'Records in selection'), report.matched),
-      row(t('Errores y críticos', 'Errors and critical'), errors),
-      row(t('Advertencias', 'Warnings'), warnings),
+      row('ERROR / FATAL', errors),
+      row('WARN', warnings),
       row(t('Repeticiones adicionales', 'Additional repetitions'), report.matched - report.groupCount),
       row(t('Rutina probable (no descartada)', 'Probable routine (not discarded)'), report.routineCount),
     ],
@@ -120,7 +120,7 @@ export function briefText(brief: Brief): string {
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 export function briefHtml(brief: Brief): string {
-  return '<!doctype html>\n<html lang="' + currentLanguage() + '"><head><meta charset="utf-8">' +
+  return '<!doctype html>\n<html lang="' + currentLanguage() + '" translate="no" class="notranslate"><head><meta name="google" content="notranslate"><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">' +
     '<title>' + escape(brief.title) + '</title><style>' +

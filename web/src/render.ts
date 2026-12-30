@@ -1,5 +1,6 @@
 import { t } from './i18n'
 import { mountActivityCharts } from './activity-chart'
+import { incidentRadar } from './incident-radar'
 import { summary, chronology, disclosure, element } from './dashboard'
 import { narrative } from './narrative'
 import { action, table, type Select } from './report-ui'
@@ -99,6 +100,8 @@ export function renderReport(root: HTMLElement, report: Report, applied: Query, 
     report.timeline.map(b => [b.startUtc + (b.clipped ? t(" (borde recortado)", " (clipped edge)") : ''), b.count, b.warn, b.error, b.fatal, action(t("Investigar intervalo", "Investigate interval"), () => selectBucket(b))]))
   const graph = chronology(report, exact, (bucket, label) => action(label, () => selectBucket(bucket)))
   graph.id = "activity-graph"
+  const radar = incidentRadar(report, selectBucket)
+  if (radar) graph.querySelector('.chart-legend')?.before(radar)
   const navigation = element('nav')
   navigation.className = 'report-nav'
   navigation.setAttribute('aria-label', t('Navegación del informe', 'Report navigation'))

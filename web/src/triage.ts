@@ -25,7 +25,7 @@ export function affectedServices(report: Report): ServiceDistribution[] {
   return report.services.filter(s => serious(s) + s.warn > 0)
     .sort((a, b) => serious(b) - serious(a) || b.warn - a.warn || a.name.localeCompare(b.name))
 }
-export const sourcePriorityLabel = (source: ServiceDistribution) => serious(source) > 0 ? t('Fuente con más errores y críticos', 'Source with most errors and critical records') : t('Fuente con más advertencias', 'Source with most warnings')
+export const sourcePriorityLabel = (source: ServiceDistribution) => serious(source) > 0 ? t('Fuente con más ERROR / FATAL', 'Source with most ERROR / FATAL') : t('Fuente con más WARN', 'Source with most WARN')
 export const serviceLabel = (service: string) => service === '(sin servicio)' ? t('Sin servicio identificado', 'Unidentified service') : service
 
 export function intervalCounts(bucket: Pick<Bucket, 'error' | 'fatal' | 'warn'>): string {

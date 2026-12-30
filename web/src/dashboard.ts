@@ -30,9 +30,9 @@ export function summary(report: Report): HTMLElement {
   const headline = element('h3', httpOnly ? t("Respuestas HTTP: ", "HTTP responses: ") + number(errors) + " 5xx · " + number(warnings) + " 4xx" :
     report.matched === 0 ? t("No hay coincidencias con estos filtros.", "No matches for these filters.") :
     unknown === report.matched ? t("Niveles desconocidos. No se puede determinar si contienen errores.", "Unknown levels. Errors cannot be ruled out.") :
-    errors ? t("Errores detectados", "Errors detected") :
-    warnings ? (warnings === 1 ? t("1 advertencia", "1 warning") : number(warnings) + t(" advertencias", " warnings")) :
-    t("Sin errores ni advertencias reconocidos", "No recognized errors or warnings"))
+    errors ? t("Se han detectado incidencias", "Incidents detected") :
+    warnings ? number(warnings) + " WARN" :
+    t("Sin ERROR, FATAL ni WARN reconocidos", "No recognized ERROR, FATAL or WARN"))
   headline.className = errors ? 'summary-error' : warnings || unknown || report.rejected ? 'summary-warning' : 'summary-ok'
   const header = element('div')
   header.className = 'summary-heading'
@@ -47,8 +47,8 @@ export function summary(report: Report): HTMLElement {
   stats.className = 'stats diagnosis-stats'
   for (const [label, value, severity] of [
     [t("Registros", "Records"), report.matched, ''],
-    [httpOnly ? "HTTP 5xx" : t("Errores y críticos", "Errors and critical"), errors, 'ERROR'],
-    [httpOnly ? "HTTP 4xx" : t("Advertencias", "Warnings"), warnings, 'WARN'],
+    [httpOnly ? "HTTP 5xx" : "ERROR / FATAL", errors, 'ERROR'],
+    [httpOnly ? "HTTP 4xx" : "WARN", warnings, 'WARN'],
     [t("Repeticiones", "Repetitions"), report.matched - report.groupCount, ''],
   ] as const) {
     const box = element('div')
@@ -110,8 +110,8 @@ export function findings(report: Report, action: (line: number) => HTMLButtonEle
   const section = element('section')
   section.className = 'table-panel'
   section.id = 'incidents'
-  section.append(element('h3', t("Errores y advertencias", "Errors and warnings")))
-  for (const [title, levels] of [[t("Errores y críticos", "Errors and critical"), ['FATAL', 'ERROR']], [t("Advertencias", "Warnings"), ['WARN']]] as const) {
+  section.append(element('h3', "WARN · ERROR · FATAL"))
+  for (const [title, levels] of [["ERROR / FATAL", ['FATAL', 'ERROR']], ["WARN", ['WARN']]] as const) {
     const entries = report.findings.filter(f => (levels as readonly string[]).includes(f.group.level))
     const total = levels.reduce((acc, level) => acc + count(report, level), 0)
     const block = element('div')
@@ -134,7 +134,7 @@ export function findings(report: Report, action: (line: number) => HTMLButtonEle
 export function chronology(report: Report, exact: HTMLElement, selectBucket: (bucket: Bucket, label: string) => HTMLButtonElement): HTMLElement {
   const section = element('section')
   section.className = 'table-panel chronology'
-  section.append(element('h3', t("Cronología de actividad", "Activity over time")))
+  section.append(element('h3', t("Actividad temporal", "Activity over time")))
   if (!report.timeline.length) {
     section.append(muted(t("No hay registros con fecha reconocida.", "No records with a recognized timestamp.")))
     return section
@@ -155,7 +155,7 @@ export function chronology(report: Report, exact: HTMLElement, selectBucket: (bu
   if (peaks.length) {
     const list = element('ul')
     list.className = 'peak-list'
-    for (const b of peaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + (b.error + b.fatal) + t(" errores, ", " errors, ") + b.warn + ' WARN')); list.append(li) }
+    for (const b of peaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + (b.error + b.fatal) + " ERROR/FATAL · " + b.warn + ' WARN')); list.append(li) }
     section.append(disclosure(t("Intervalos con más incidencias", "Intervals with most incidents"), list))
   } else section.append(muted(t("No hay errores ni advertencias con fecha reconocida.", "No timestamped errors or warnings.")))
   if (report.volumePeakCount) {

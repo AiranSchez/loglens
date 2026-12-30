@@ -205,7 +205,7 @@ test('Exportaciones Grafana TXT y CSV: resumen útil y cobertura parcial', async
   await choose(page, {name: 'sample.txt', contents: txt})
   await expect(page.getByRole('status')).toHaveText('Texto plano: 2 coincidencias · 0 descartes.')
   const summary = page.locator('.summary')
-  await expect(summary).toContainText('1 advertencia')
+  await expect(summary).toContainText('1 WARN')
   await expect(page.locator('#incidents')).toContainText('Example queue delayed')
   await expect(summary).toContainText('50%')
   await expect(summary).toContainText('2026-01-01 10:00:00 UTC')
@@ -365,7 +365,7 @@ test('V0.4: investigar intervalo, restaurar y seguir traza entre servicios', asy
   await expect(page.getByRole('table',{name:'Registros',exact:true})).toContainText('Queue delayed')
 })
 
-test('V0.4.1: gráficas alineadas, zoom, teclado, móvil, tema y limpieza', async ({page}) => {
+test('V0.4.1: gráficas alineadas, teclado, móvil, tema y limpieza', async ({page}) => {
   await page.setViewportSize({width: 360, height: 800})
   await ready(page)
   await choose(page, {name:'chart.log',contents:[
@@ -380,10 +380,8 @@ test('V0.4.1: gráficas alineadas, zoom, teclado, móvil, tema y limpieza', asyn
   const ticks = (plot: number) => page.locator('.activity-plot').nth(plot).locator('[data-ts-key^="x-tick-label:"]').allTextContents()
   expect(await ticks(0)).toEqual(await ticks(1))
   const initialRange = await page.locator('.activity-range').textContent()
-  await page.getByRole('button',{name:'Acercar +',exact:true}).click()
-  await expect(page.locator('.activity-range')).not.toHaveText(initialRange!)
+  await expect(page.locator('.activity-controls')).toHaveCount(0)
   await expect(page.locator('#status')).toContainText('4 coincidencias')
-  await page.getByRole('button',{name:'Restablecer zoom'}).click()
   await expect(page.locator('.activity-range')).toHaveText(initialRange!)
   await page.locator('#theme').click()
   await expect(page.locator('.activity-plot svg')).toHaveCount(2)
@@ -676,7 +674,7 @@ test('V0.9: informe agregado sin datos originales; contexto explícito y HTML in
   await expect(preview).not.toContainText(service)
   await dialog.getByRole('button', {name:'Copiar texto'}).click()
   const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied)
-  expect(copied).toContain('Errores y críticos: 1')
+  expect(copied).toContain('ERROR / FATAL: 1')
   for (const value of [secret,service,name,date,'SECRET_ID_2897','example.invalid']) expect(copied).not.toContain(value)
   async function html() {
     const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', {name:'Descargar HTML'}).click()])
@@ -713,7 +711,7 @@ test('V0.9: informe agregado sin datos originales; contexto explícito y HTML in
   await page.locator('#language').selectOption('en')
   await page.getByRole('button', {name:'Shareable report'}).click()
   await expect(preview).toContainText('Filtered selection · Aggregate figures only')
-  await expect(preview).toContainText('Errors and critical')
+  await expect(preview).toContainText('ERROR / FATAL')
   await expect(preview).not.toContainText(secret)
 })
 
@@ -742,7 +740,7 @@ test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({
   const clearDrawn = () => page.evaluate(() => { (window as unknown as {briefDrawn:string[]}).briefDrawn.length = 0 })
   const aggregateText = await drawn()
   expect(aggregateText).toContain('Solo cifras agregadas')
-  expect(aggregateText).toContain('Errores y críticos')
+  expect(aggregateText).toContain('ERROR / FATAL')
   for (const value of [secret,service,date,'2026-01-01','PRIVATE_FILE']) expect(aggregateText).not.toContain(value)
   async function png() {
     const [file] = await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'Descargar imagen'}).click()])
@@ -944,4 +942,48 @@ test('V0.9.6: gráficas iniciales, preferencias, japonés y movimiento reducido'
   await expect(page.locator('#status')).toHaveText('準備完了。ファイルを選択してください。')
   await page.getByLabel('ログファイル').setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from('id,other\n1,2')})
   await expect(page.locator('#status')).toContainText('CSVヘッダーが不正')
+})
+
+test('V0.9.7: radar exacto, navegación por teclado y términos sin traducir', async ({page}) => {
+  await ready(page)
+  await choose(page, {name:'radar.log',contents:[
+    '2026-01-01T10:00:00Z INFO [api] Inicio',
+    '2026-01-01T10:01:00Z WARN [api] Aviso',
+    '2026-01-01T10:02:00Z ERROR [api] Error',
+    '2026-01-01T10:02:01Z FATAL [api] Fatal',
+    '2026-01-01T10:05:00Z ERROR [api] Otro',
+    'ERROR sin fecha',
+  ].join('\n')})
+  await expect(page.locator('#status')).toContainText('6 coincidencias')
+  await expect(page.locator('#activity-graph')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('translate','no')
+  await expect(page.locator('.app-footer')).toContainText('Blood / WebAssembly')
+  await expect(page.locator('.diagnosis-stats dt')).toHaveText(['Registros','ERROR / FATAL','WARN','Repeticiones'])
+  const radar = page.locator('.incident-radar')
+  await expect(radar.locator('.radar-fraction')).toHaveText('2 / 3')
+  await expect(radar.locator('.radar-share strong')).toContainText('66,7')
+  await expect(radar.locator('.radar-column')).toHaveCount(3)
+  const priority = radar.locator('[data-priority="true"]')
+  await expect(priority).toHaveAttribute('aria-label',/10:02:00 UTC · 1 FATAL · 1 ERROR · 0 WARN/)
+  await expect(priority).toHaveAttribute('tabindex','0')
+  await priority.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(radar.locator('[tabindex="0"]')).toHaveAttribute('aria-label',/10:05:00 UTC/)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#status')).toContainText('1 coincidencia')
+  await expect(page.locator('#priority-panel')).toBeVisible()
+  await page.getByRole('button',{name:'Volver a la selección anterior'}).click()
+  await expect(page.locator('#status')).toContainText('6 coincidencias')
+  await expect(radar).toBeVisible()
+  await page.locator('#language').selectOption('ja')
+  await expect(radar).toContainText('インシデントレーダー')
+  await expect(page.locator('.diagnosis-stats dt')).toHaveText(['ログ数','ERROR / FATAL','WARN','重複'])
+  await expect(page.locator('.app-footer')).toContainText('Blood / WebAssembly')
+  await page.locator('#language').selectOption('en')
+  await expect(radar).toContainText('Incident radar')
+  await expect(radar.locator('.radar-fraction')).toHaveText('2 / 3')
+  await page.locator('#language').selectOption('es')
+  await choose(page,{name:'clean.log',contents:'2026-01-01T11:00:00Z INFO [api] Normal'})
+  await expect(page.locator('#status')).toContainText('1 coincidencia')
+  await expect(radar).toHaveCount(0)
 })

@@ -198,8 +198,6 @@ body:has(#results:not([hidden])) #drop > p:not(#status) { display: none; }
 .investigation button { min-height:44px; }
 .peak-list button { width:100%; text-align:left; min-height:44px; margin-bottom:.25rem; }
 
-.activity-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .85rem; }
-.activity-controls button { min-height: 44px; font-size: .85rem; }
 .activity-range { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .activity-chart { min-width: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
 .activity-chart h4 { margin: .25rem 0 0; }
