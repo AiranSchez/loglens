@@ -809,7 +809,9 @@ function paintLanguage(): void {
 language.addEventListener('change', () => { paintLanguage(); savePreference('language', currentLanguage()) })
 palette.addEventListener('change', () => savePreference('palette', applyPalette(palette.value)))
 const savedLanguage = preference('language')
-language.value = savedLanguage === 'en' || savedLanguage === 'ja' ? savedLanguage : 'es'
+const linkedLanguage = new URLSearchParams(location.search).get('lang')
+const initialLanguage = savedLanguage ?? linkedLanguage
+language.value = initialLanguage === 'en' || initialLanguage === 'ja' ? initialLanguage : 'es'
 palette.value = applyPalette(preference('palette'))
 paintLanguage()
 prefersDark.addEventListener('change', paintTheme)

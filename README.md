@@ -1,9 +1,22 @@
-# LogLens · 0.9.8
+# LogLens · 0.9.9
 
-Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
-análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
-Worker del navegador. TypeScript valida el contrato, muestra el resultado y
-prepara la descarga Markdown; no interpreta los logs.
+**Encuentra las incidencias sin perderte entre miles de líneas de logs.**
+
+LogLens es un analizador local de logs en español, inglés y japonés. El motor
+[Blood](https://github.com/anomalyco/blood) 0.0.26, compilado a WebAssembly,
+procesa los datos en un Worker; TypeScript valida el resultado y presenta
+las gráficas, la cronología y los informes.
+
+![LogLens analizando la demo sintética en modo Pulse oscuro](docs/loglens-preview.png)
+
+- **Investiga:** radar de incidencias, patrones repetidos, operaciones vinculadas y acceso al registro original.
+- **Importa:** CSV, JSONL, NDJSON y texto, hasta 100 MiB o 500.000 registros.
+- **Comparte:** PNG, Markdown o HTML, con contexto sensible desactivado por defecto en el informe compartible.
+- **Prueba:** demo de 55.000 registros sintéticos, generada en tu navegador.
+
+Sin cuentas, backend, servicios de IA ni envío de los archivos a servidores. Las
+preferencias de idioma, tema y paleta se guardan localmente. Los archivos y
+resultados se mantienen en memoria hasta limpiarlos o cerrar la página.
 
 ## Ejecutar en local
 
@@ -129,7 +142,8 @@ desplegado ni modificado el sitio personal.
 
 **Licencia propuesta:** [MIT](LICENSE), con titularidad pendiente de
 confirmación antes de publicar. El compilador, el runtime y las dependencias
-conservan sus propios avisos y condiciones. Los [avisos incluidos con Blood 0.0.26](web/public/legal/blood/THIRD-PARTY-NOTICES.md) se conservan en el paquete.
+conservan sus propios avisos y condiciones. Consulta los [avisos de Blood](web/public/legal/blood/THIRD-PARTY-NOTICES.md)
+y los [avisos de las dependencias del frontend](web/public/legal/NOTICE.txt).
 
 ## Cronología operativa (0.3)
 
@@ -286,3 +300,10 @@ El radar representa los intervalos UTC del motor Blood en tres bandas, FATAL, ER
 ## Demo 0.9.8
 
 El ejemplo genera 55.000 registros JSONL de seis horas en el navegador, con aproximadamente 80 MB de datos estructurados. Incluye nueve servicios ficticios, actividad periódica, tráfico variable, 1.032 WARN, 176 ERROR y 5 FATAL, con operaciones vinculadas, recuperaciones y fallos sin recuperación. No contiene registros reales ni requiere descargar un fichero de ejemplo. Se analiza con el mismo motor Blood que cualquier archivo importado.
+
+## Candidato a publicación (0.9.9)
+
+La versión de producción incluye favicon, metadatos para compartir, avisos de
+dependencias y una política de seguridad de contenido que limita la red al
+origen del sitio. El [plan de publicación](docs/release.md) recoge el montaje
+en la web personal y las comprobaciones pendientes del despliegue real.

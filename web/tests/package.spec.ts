@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 import { readFile, open, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { reference, referenceNames } from './fixtures/reference'
@@ -24,7 +24,7 @@ for (const blocked of [true, false]) {
     function allowed(url: string, method: string, data: string | null) {
       const parsed = new URL(url)
       return parsed.origin === origin && !parsed.search && method === 'GET' && data === null &&
-        (parsed.pathname === '/loglens/' || asset.test(parsed.pathname))
+        (parsed.pathname === '/loglens/' || parsed.pathname === '/loglens/favicon.svg' || asset.test(parsed.pathname))
     }
     context.on('request', request => {
       const key = `${request.method()} ${request.url()} ${request.postData() ?? ''}`
@@ -42,6 +42,7 @@ for (const blocked of [true, false]) {
     }
     await page.goto('./')
     await expect(page.getByRole('status')).toHaveText(readyText)
+    await page.waitForLoadState('networkidle')
     expect(requests.some(line => line.includes('.wasm'))).toBeTruthy()
     const initial = requests.length
     await upload(page, `2026-01-01T10:00:00Z ERROR [api] mensaje ${marker}\n2026-01-01T10:01:00Z INFO [api] otro`, `${marker}.log`)
@@ -70,6 +71,63 @@ for (const blocked of [true, false]) {
     }))).toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
   })
 }
+
+test('V0.9.9: metadatos, favicon, avisos y política de producción', async ({ page, context }) => {
+  await page.goto('./')
+  await expect(page.getByRole('status')).toHaveText(readyText)
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/loglens/favicon.svg')
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://www.airanschez.com/loglens/social.png')
+  await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /connect-src 'self'/)
+  expect((await page.request.get('./favicon.svg')).ok()).toBe(true)
+  expect((await page.request.get('./social.png')).headers()['content-type']).toContain('image/png')
+  const notice = await page.request.get('./legal/NOTICE.txt')
+  expect(await notice.text()).toContain('@tanstack/charts@1.7.2')
+  expect(await notice.text()).toContain('Blood 0.0.26')
+
+  const escaped: string[] = []
+  context.on('request', req => { if (req.url().startsWith('https://example.invalid/')) escaped.push(req.url()) })
+  const blocked = await page.evaluate(async () => {
+    try { await fetch('https://example.invalid/loglens-privacy-probe'); return false }
+    catch { return true }
+  })
+  expect(blocked).toBe(true)
+  expect(escaped).toEqual([])
+  await page.goto('./?lang=ja')
+  await expect(page.locator('html')).toHaveAttribute('lang','ja')
+  expect(await page.evaluate(() => localStorage.length)).toBe(0)
+  await page.locator('#language').selectOption('en')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang','en')
+})
+
+test('V0.9.9: demo y navegación WebKit con perfil iPhone', async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== 'webkit', 'Perfil iPhone con motor WebKit')
+  test.setTimeout(90_000)
+  const context = await browser.newContext({ ...devices['iPhone 13'], baseURL, reducedMotion: 'reduce' })
+  try {
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.getByRole('status')).toHaveText(readyText)
+    await page.getByRole('button', {name:'Probar demo'}).click()
+    await expect(page.getByRole('status')).toHaveText('JSONL: 55000 coincidencias · 0 descartes.', {timeout: 60_000})
+    await expect(page.locator('#sample-indicator')).toBeVisible()
+    const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
+    for (const label of ['Gráficas','Incidencias','Cronología','Estadísticas','Originales']) {
+      await page.getByRole('button',{name:label,exact:true}).click()
+      expect(await noOverflow()).toBe(true)
+    }
+    await page.locator('#language').selectOption('ja')
+    await page.locator('#palette').selectOption('iris')
+    await page.locator('#theme').click()
+    expect(await noOverflow()).toBe(true)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+    await expect(page.locator('#sample-indicator')).toHaveText('デモ · サンプルデータ')
+    await page.locator('#language').selectOption('en')
+    await expect(page.getByRole('status')).toHaveText('JSONL: 55000 matches · 0 rejected records.')
+    await page.getByRole('button',{name:'Charts',exact:true}).click()
+    expect(await noOverflow()).toBe(true)
+  } finally { await context.close() }
+})
 
 test('Ruta de producción: arranque lento, WASM ausente, reinicio y recarga directa', async ({ page, context }) => {
   const wasm = /\/loglens\/assets\/[\w.-]+\.wasm$/

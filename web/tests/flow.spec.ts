@@ -453,7 +453,7 @@ test('V0.5: selector de idioma antes de importar y errores localizados', async (
 })
 
 test('V0.5.2: vistas independientes, distribución, drill-down y original copiable', async ({page}) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
   await page.addInitScript(() => {
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText: async (value:string) => {
       document.documentElement.dataset.copied = value
@@ -472,7 +472,7 @@ test('V0.5.2: vistas independientes, distribución, drill-down y original copiab
   await expect(page.locator('#last-query-time')).toBeHidden()
   await expect(page.locator('#engine-time')).toHaveAttribute('data-ms',initialTiming!)
   await page.locator('#incidents .finding').filter({has:page.getByText('Connection timed out',{exact:true})}).getByRole('button',{name:'Investigar'}).click()
-  await expect(page.locator('#explorer-panel')).toBeVisible()
+  await expect(page.locator('#explorer-panel')).toBeVisible({timeout:20_000})
   await expect(page.locator('#analytics')).toBeHidden()
   await expect(page.locator('.originals-toolbar')).toContainText('Registros 1–8 de 8')
   await page.getByRole('button',{name:'Detalle',exact:true}).first().click()
@@ -481,9 +481,9 @@ test('V0.5.2: vistas independientes, distribución, drill-down y original copiab
   await page.getByRole('button',{name:'Copiar original'}).click()
   await expect(page.locator('html')).toHaveAttribute('data-copied',(await raw.textContent())!)
   await page.getByRole('button',{name:'Todos los grupos',exact:true}).click()
-  await expect(page.locator('.originals-toolbar')).toContainText('Registros 1–20 de 55000')
+  await expect(page.locator('.originals-toolbar')).toContainText('Registros 1–20 de 55000',{timeout:20_000})
   await page.getByRole('button',{name:'Siguiente',exact:true}).click()
-  await expect(page.locator('.originals-toolbar')).toContainText('Registros 21–40 de 55000')
+  await expect(page.locator('.originals-toolbar')).toContainText('Registros 21–40 de 55000',{timeout:20_000})
   await page.getByRole('button',{name:'Cronología',exact:true}).click()
   await expect(page.locator('#story')).toBeVisible()
   await expect(page.locator('#explorer-panel')).toBeHidden()
@@ -797,6 +797,7 @@ test('V0.9.1: imagen PNG local, misma vista previa, contexto optativo', async ({
 })
 
 test('V0.9.2: Pulse representa las proporciones reales y la selección vacía', async ({ page }) => {
+  test.setTimeout(60_000)
   await page.addInitScript(() => {
     const arc = CanvasRenderingContext2D.prototype.arc
     const rect = CanvasRenderingContext2D.prototype.fillRect
@@ -830,7 +831,7 @@ test('V0.9.2: Pulse representa las proporciones reales y la selección vacía', 
   await page.getByText('Filtros de búsqueda', {exact:true}).click()
   await page.getByLabel('Contiene').fill('absent-in-any-demo-row')
   await page.getByRole('button', {name:'Aplicar filtros'}).click()
-  await expect(page.getByRole('status')).toContainText('0 coincidencias')
+  await expect(page.getByRole('status')).toHaveText('JSONL: 0 coincidencias · 0 descartes.', {timeout:20_000})
   await page.evaluate(() => {
     const state = (window as unknown as {pulseGeometry:{arcs:number[];bars:number[]}}).pulseGeometry
     state.arcs.length=0;state.bars.length=0
@@ -911,16 +912,17 @@ test('V0.9.4: filtros rápidos por nivel y servicio, intervalos y restauración'
 })
 
 test('V0.9.6: gráficas iniciales, preferencias, japonés y movimiento reducido', async ({page}) => {
+  test.setTimeout(60_000)
   await page.emulateMedia({colorScheme:'dark', reducedMotion:'reduce'})
   await ready(page)
   await page.locator('#language').selectOption('ja')
   await expect(page.locator('html')).toHaveAttribute('lang','ja')
   await expect(page.locator('#status')).toHaveText('準備完了。ファイルを選択してください。')
   await page.getByRole('button',{name:'デモを試す'}).click()
-  await expect(page.locator('#status')).toHaveText('JSONL：58件一致 · 0件除外。')
+  await expect(page.locator('#status')).toHaveText('JSONL：55000件一致 · 0件除外。', {timeout:30_000})
   await expect(page.locator('#activity-graph')).toBeVisible()
   await expect(page.locator('.activity-plot svg')).toHaveCount(2)
-  await expect(page.locator('.chart-total')).toHaveText(['58','3'])
+  await expect(page.locator('.chart-total')).toHaveText(['55,000','1,213'])
   const timing = await page.locator('#engine-time').getAttribute('data-ms')
   for (const value of ['ocean','ember','iris','pulse']) {
     await page.locator('#palette').selectOption(value)

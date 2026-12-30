@@ -5,6 +5,18 @@
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Analiza y filtra un archivo de logs local sin enviarlo fuera del navegador.">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg">
+    <link rel="canonical" href="https://www.airanschez.com/loglens/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="LogLens · Local log analyzer">
+    <meta property="og:description" content="Find incidents, reduce noise and investigate logs privately in your browser. Powered by Blood and WebAssembly.">
+    <meta property="og:url" content="https://www.airanschez.com/loglens/">
+    <meta property="og:image" content="https://www.airanschez.com/loglens/social.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="LogLens dashboard displaying a synthetic log analysis and incident radar">
+    <meta name="twitter:card" content="summary_large_image">
     <title>LogLens · Analizador local de logs</title>
   </head>
   <body>
@@ -12,7 +24,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens<span class="brand-slash" aria-hidden="true">/</span></h1><span class="version">v0.9.8</span>
+          <h1>LogLens<span class="brand-slash" aria-hidden="true">/</span></h1><span class="version">v0.9.9</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -61,7 +73,7 @@
           </div>
           <details class="upload-limits"><summary data-en="Import limits">Límites de importación</summary><small id="limits" class="muted" data-en="One file, up to 100 MiB and 500,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services. Large files may require a desktop computer.">Un archivo, hasta 100 MiB y 500 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios. Los archivos grandes pueden requerir un ordenador.</small></details>
         </div>
-        <div class="demo-strip"><div><strong data-en="No file at hand?">¿No tienes un archivo a mano?</strong><p data-en="55,000 synthetic records · 6 hours of activity, incidents and recoveries.">55.000 registros ficticios · 6 horas de actividad, incidencias y recuperaciones.</p></div><button type="button" id="demo" class="primary" data-en="Try the demo" disabled>Probar demo</button></div>
+        <div class="demo-strip"><div><strong data-en="No file at hand?">¿No tienes un archivo a mano?</strong><p data-en="55,000 synthetic records · 77 MiB · 6 hours of activity.">55.000 registros ficticios · 77 MiB · 6 horas de actividad.</p></div><button type="button" id="demo" class="primary" data-en="Try the demo" disabled>Probar demo</button></div>
         <div class="actions">
           <button id="cancel" type="button" hidden data-en="Cancel">Cancelar</button>
           <button id="clear" type="button" hidden data-en="Clear">Limpiar</button>
@@ -145,7 +157,7 @@
           <small id="brief-status" aria-live="polite"></small>
         </div>
       </dialog>
-      <footer class="app-footer"><span>LogLens · Blood / WebAssembly</span><span data-en="Your files stay in your browser.">Tus archivos se quedan en tu navegador.</span></footer>
+      <footer class="app-footer"><span>LogLens · Blood / WebAssembly</span><span data-en="Your files stay in your browser.">Tus archivos se quedan en tu navegador.</span><a href="%BASE_URL%legal/NOTICE.txt" data-en="Third-party licenses">Licencias de terceros</a></footer>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -342,3 +342,6 @@ button.primary { font-weight:680; }
   #report .diagnosis-stats dd { font-size:1.55rem; }
   #report .summary-heading h3 { font-size:1.02rem; }
 }
+
+.app-footer a { color: var(--accent); text-underline-offset: .22em; }
+.app-footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

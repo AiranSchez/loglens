@@ -1,6 +1,6 @@
 Package {
     name: "loglens"
-    version: "0.9.8"
+    version: "0.9.9"
     toolchain: "0.0.26"
     caps: []
     ffi: Ffi { symbols: ["loglens_query"] }
