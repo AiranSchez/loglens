@@ -28,7 +28,7 @@ export interface Report {
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
   timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
   rows: LogRow[]; rowCount: number; page: number; groupLine: number; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
-  coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]
+  coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]; findingCount: number
 }
 export interface DomainFailure extends Diagnosis {
   version: 1; ok: false; limit: string | null
@@ -103,10 +103,11 @@ export function parseResult(value: unknown, format: Format): Result {
       !value.timeline.every(bucket => record(bucket) && utc(bucket.startUtc) &&
         typeof bucket.clipped === 'boolean' && uint(bucket.count, matched, 1) &&
         uint(bucket.warn, matched) && uint(bucket.error, matched) && uint(bucket.fatal, matched) &&
-        bucket.warn + bucket.error + bucket.fatal === bucket.count)) throw bad()
-  const datedIncidents = sum(value.timeline)
+        bucket.warn + bucket.error + bucket.fatal <= bucket.count)) throw bad()
+  const dated = sum(value.timeline)
+  const datedIncidents = value.timeline.reduce((total, b) => total + b.warn + b.error + b.fatal, 0)
   const incidents = sum(value.levels.slice(3, 6))
-  if (datedIncidents > incidents || datedIncidents < incidents - undated ||
+  if (dated !== matched - undated || datedIncidents > incidents || datedIncidents < incidents - undated ||
       datedIncidents > matched - undated || (value.timeline.length === 0 && bucketMinutes !== 1)) throw bad()
 
   if (!Array.isArray(value.diagnostics) || value.diagnostics.length > Math.min(10, warningCount + rejected) ||
@@ -126,7 +127,7 @@ export function parseResult(value: unknown, format: Format): Result {
     ((group.firstUtc === null && group.lastUtc === null) || (utc(group.firstUtc) && utc(group.lastUtc)))
   if ((value.coverage !== null && !text(value.coverage, 512)) ||
       !((value.firstUtc === null && value.lastUtc === null) || (utc(value.firstUtc) && utc(value.lastUtc))) ||
-      !Array.isArray(value.findings) || value.findings.length > 15 || !value.findings.every(f =>
+      !uint(value.findingCount, groupCount) || !Array.isArray(value.findings) || value.findings.length > 150 || value.findings.length > value.findingCount || !value.findings.every(f =>
         record(f) && findingGroup(f.group) && text(f.sample, 512))) throw bad()
   return value as unknown as Report
 }

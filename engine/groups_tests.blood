@@ -38,3 +38,12 @@ test "Empates ordenados por nivel, servicio y plantilla; solo 20 visibles" {
     assert (report.groups.get(2)?).template == "aviso x10"
     assert (report.groups.get(19)?).level == "WARN"
 }
+
+test "Repeticiones e incidencias distintas se cuentan sin limitar a cinco grupos" {
+    let text = "ERROR [api] a\nERROR [api] a\nERROR [api] b\nERROR [api] c\nERROR [api] d\nERROR [api] e\nERROR [api] f\nWARN [api] retry\nINFO [api] ready"
+    let report = analyze(text, text_query())?
+    assert report.matched == 9
+    assert report.groupCount == 8
+    assert report.findingCount == 7
+    assert report.findings.len() == 7
+}

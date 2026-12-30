@@ -1,4 +1,5 @@
 import { diagnosisName } from './markdown'
+import { summary, findings, chronology, disclosure } from './dashboard'
 import type { Count, Report } from './protocol'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
@@ -67,75 +68,37 @@ function action(label: string, run: () => void, boundary = false): HTMLButtonEle
   return button
 }
 
-function summary(report: Report, select: (selection: ExplorerSelection) => void): HTMLElement {
-  const section = element('section')
-  section.className = 'table-panel summary'
-  section.append(element('h3', 'Qué muestran estos logs'))
-  const count = (level: string) => report.levels.find(item => item.name === level)?.count ?? 0
-  const errors = count('ERROR') + count('FATAL')
-  const warnings = count('WARN')
-  const unknown = count('UNKNOWN')
-  const warningText = warnings === 1 ? '1 advertencia' : `${warnings} advertencias`
-  const headline = element('p', report.matched === 0 ? 'No hay registros que coincidan con los filtros.' :
-    unknown === report.matched ? 'No se han reconocido los niveles de estos registros. No se puede determinar si contienen errores.' :
-    errors > 0 ? `Se han detectado ${errors} registros de error o críticos y ${warningText}.` :
-      warnings > 0 ? `No se han detectado errores ni críticos; hay ${warningText}.` :
-        'No se han detectado errores, críticos ni advertencias en los registros interpretados.')
-  headline.className = errors ? 'summary-error' : warnings || unknown || report.rejected ? 'summary-warning' : 'summary-ok'
-  section.append(headline)
-  section.append(element('p', `Registros analizados: ${report.matched} de ${report.accepted} válidos. ${report.rejected} descartados.`))
-  if (report.firstUtc && report.lastUtc) section.append(element('p', `Periodo observado (UTC): ${report.firstUtc} – ${report.lastUtc}.`))
-  if (report.coverage) section.append(element('p', `Cobertura indicada por la exportación: ${report.coverage}. No representa necesariamente todos los logs del intervalo solicitado.`))
-  if (unknown || report.rejected) section.append(element('p', `Precaución: ${unknown} registros sin nivel reconocido y ${report.rejected} descartados. No se puede inferir ausencia de incidencias en ellos.`))
-  if (report.findings.length) {
-    section.append(element('h3', 'Hallazgos prioritarios'))
-    for (const finding of report.findings) {
-      const group = finding.group
-      const item = element('article')
-      item.className = 'finding'
-      item.append(element('strong', `${group.level} · ${group.service} · ${group.count} ocurrencia(s)`),
-        element('p', finding.sample),
-        element('small', group.firstUtc ? `Primera aparición: ${group.firstUtc} · última: ${group.lastUtc}` : 'Sin fecha reconocida'),
-        action('Investigar', () => select({ group: group.sampleLine })))
-      section.append(item)
-    }
-  }
-  if (report.groups.length) {
-    section.append(element('h3', 'Actividad más frecuente'))
-    const list = element('ul')
-    for (const top of report.groups.slice(0, 3)) {
-      const item = element('li', `${top.template} (${top.count} registros, ${top.level}, ${(100 * top.count / report.matched).toFixed(1)} %).`)
-      item.append(document.createTextNode(' '), action('Investigar', () => select({group: top.sampleLine})))
-      list.append(item)
-    }
-    section.append(list)
-  }
-  section.append(element('small', 'Las frecuencias cuentan registros, no operaciones únicas. El resumen es determinista y no demuestra la salud del sistema fuera del fichero ni la causa raíz.'))
-  return section
-}
-
 export function renderReport(root: HTMLElement, report: Report, select: (selection: ExplorerSelection) => void): void {
-  const stats = element('dl')
-  stats.className = 'stats'
-  for (const [label, value] of [
-    ['Aceptados', report.accepted], ['Descartados', report.rejected], ['Avisos', report.warningCount],
-    ['Coincidencias', report.matched], ['Sin fecha', report.undated],
-  ] as const) {
-    const box = element('div')
-    box.append(element('dt', label), element('dd', value))
-    stats.append(box)
-  }
+  const wasExploring = root.querySelector<HTMLDetailsElement>('#explorer-panel')?.open ?? false
+  const investigate = (line: number) => action('Investigar', () => select({ group: line }))
   const split = element('div')
   split.className = 'split'
-  split.append(counts('Niveles', 'Nivel', report.levels, report.matched),
-    counts('Servicios', 'Servicio', report.services, report.matched))
-  root.replaceChildren(summary(report, select), stats)
-  if (!report.matched) root.append(empty('No hay coincidencias con estos filtros.'))
-  root.append(split)
-  root.append(report.groups.length ? table(`Grupos · ${report.groups.length} de ${report.groupCount}`,
+  split.append(counts('Niveles', 'Nivel', report.levels, report.matched))
+  const exact = table('Cronología UTC · intervalos de ' + report.bucketMinutes + ' min',
+    ['Inicio UTC', 'Registros', 'WARN', 'ERROR', 'FATAL'],
+    report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]))
+  const overview = element('div')
+  overview.className = 'overview-grid'
+  overview.append(findings(report, investigate), chronology(report, exact))
+  root.replaceChildren(summary(report), overview, split)
+  const repeated = element('section')
+  repeated.className = 'table-panel'
+  repeated.append(element('h3', 'Mensajes más repetidos'))
+  const repeats = report.groups.filter(g => g.count > 1).slice(0, 5)
+  if (!repeats.length) repeated.append(empty('No hay mensajes o plantillas repetidos.'))
+  for (const group of repeats) {
+    const row = element('article')
+    row.className = 'finding'
+    row.append(element('strong', group.count + ' veces · ' + group.level + ' · ' + group.service),
+      element('p', group.template + (group.truncated ? ' …' : '')), investigate(group.sampleLine))
+    repeated.append(row)
+  }
+  split.append(repeated)
+  root.append(disclosure('Servicios', counts('Servicios', 'Servicio', report.services, report.matched)))
+  root.append(disclosure('Todos los grupos · ' + Math.min(20, report.groupCount) + ' de ' + report.groupCount, report.groups.length ? table('Grupos · ' + report.groups.length + ' de ' + report.groupCount,
     ['Nivel', 'Servicio', 'Plantilla', 'Coincidencias', 'Línea', 'Primera UTC', 'Última UTC', 'Acción'],
     report.groups.map(g => [g.level, g.service, g.template + (g.truncated ? ' … (recortada)' : ''),
-      g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—', action('Ver registros', () => select({ group: g.sampleLine }))])) : empty('No hay grupos.'))
+      g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—', action('Ver registros', () => select({ group: g.sampleLine }))])) : empty('No hay grupos.')))
   const explorer = element('section')
   explorer.className = 'table-panel'
   explorer.id = 'log-explorer'
@@ -164,11 +127,9 @@ export function renderReport(root: HTMLElement, report: Report, select: (selecti
       action('Cerrar detalle', () => select({ detail: 0 })))
     explorer.append(panel)
   }
-  root.append(explorer)
-  root.append(report.timeline.length ? table(`Cronología UTC · intervalos de ${report.bucketMinutes} min`,
-    ['Inicio UTC', 'Incidencias', 'WARN', 'ERROR', 'FATAL'],
-    report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]))
-    : empty('No hay incidencias con fecha.'))
+  const explorerPanel = disclosure('Explorador de logs · ' + report.rowCount + ' registros', explorer, Boolean(wasExploring || report.groupLine || report.page || report.detail))
+  explorerPanel.id = 'explorer-panel'
+  root.append(explorerPanel)
   if (report.diagnostics.length) {
     root.append(table('Ejemplos de avisos y descartes', ['Diagnóstico', 'Línea', 'Byte'],
       report.diagnostics.map(d => [diagnosisName[d.code], d.line ?? '—', d.byteOffset ?? '—'])))

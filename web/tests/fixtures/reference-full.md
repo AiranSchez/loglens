@@ -20,6 +20,8 @@ Formato: Texto plano
 - Coincidencias: 6
 - Sin fecha entre las coincidencias: 2
 
+- Repeticiones adicionales: 0
+
 ## Hallazgos prioritarios
 
 - ERROR · api · 1 registros: Pedido 123
@@ -64,7 +66,8 @@ Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demost
 
 ## Cronología UTC · intervalos de 1 min
 
-| Inicio UTC | Incidencias | WARN | ERROR | FATAL |
+| Inicio UTC | Registros | WARN | ERROR | FATAL |
 | --- | --- | --- | --- | --- |
+| 2026-01-01T10:00:00Z | 1 | 0 | 0 | 0 |
 | 2026-01-01T10:01:00Z | 2 | 0 | 2 | 0 |
 | 2026-01-01T10:02:00Z | 1 | 1 | 0 | 0 |

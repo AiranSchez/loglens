@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.2.2 · 30 de diciembre de 2026
+
+- Diagnóstico visual: recuentos de registros, errores, advertencias y repeticiones adicionales basadas en grupos; periodo UTC, incidencias ordenadas por gravedad y frecuencia, hasta 50 grupos por nivel con total explícito.
+- Cronología de todos los registros fechados con gráfica independiente de incidencias, intervalos de mayor concentración y tabla exacta. El detalle bruto y las tablas secundarias permanecen plegados inicialmente.
+- 36/36 pruebas Blood VM y nativo, check y lint sin hallazgos; TypeScript y build correctos. 73 pruebas Playwright pasaron en Chromium, Firefox y WebKit; 2 benchmarks omitidos intencionalmente. Comprobado el layout a 360 y 1280 px.
+- TXT y CSV reales comprobados localmente sin incorporar datos al repositorio; los recuentos globales, niveles, agrupaciones y rango temporal coincidieron. Sin dependencias nuevas ni publicación.
+
 ## V0.2.1 · 30 de diciembre de 2026
 
 - Soporte para exportaciones TXT tabuladas y CSV completos de Grafana, incluyendo metadatos de cobertura, payloads JSON escapados y líneas de consola. Se usan alias de CSV por prioridad en el perfil Grafana en lugar de rechazarlos indiscriminadamente.

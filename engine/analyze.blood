@@ -40,7 +40,7 @@ struct Analysis {
     last: Option<i64> = .None
     services: Vec<ServiceCount> = Vec.new()
     items: Vec<GroupItem> = Vec.new()
-    incidents: Vec<Incident> = Vec.new()
+    dated: Vec<TimedLevel> = Vec.new()
 }
 
 fn filter_time(value: str) -> Option<i64> fails { DomainError } {
@@ -97,9 +97,7 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
             line: event.line, time: event.time,
         })
         let order = level_order(event.level)
-        if order >= 3 && order <= 5 {
-            if event.time is .Some(ns) { analysis.incidents.push(Incident { time: ns, order }) }
-        }
+        if event.time is .Some(ns) { analysis.dated.push(TimedLevel { time: ns, order }) }
         analysis.report.matched = analysis.report.matched + 1
         if event.time is .None { analysis.report.undated = analysis.report.undated + 1 }
         for level in mut analysis.report.levels {
@@ -157,7 +155,7 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
         analysis.report.detailRaw = .None
         analysis.report.detailRawTruncated = false
     }
-    add_timeline(mut analysis.incidents, mut analysis.report)
+    add_timeline(mut analysis.dated, mut analysis.report)
     analysis.report
 }
 

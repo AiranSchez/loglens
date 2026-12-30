@@ -1,4 +1,4 @@
-# LogLens · 0.2.1
+# LogLens · 0.2.2
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -69,7 +69,7 @@ coinciden con un rango temporal.
 
 ## Explorar incidencias
 
-Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El resumen prioriza errores/advertencias, muestra un ejemplo original, intervalo observado, cobertura declarada y actividad más frecuente. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
+Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El diagnóstico muestra recuentos de errores y advertencias, periodo observado, registros y repeticiones. La cronología representa todos los registros fechados y, en una escala separada, errores y advertencias por intervalo. Se muestran hasta 50 grupos por nivel de incidencia (FATAL, ERROR y WARN); se indica el total si hay más. El explorador y las tablas detalladas se abren bajo petición. Las repeticiones son registros adicionales dentro de un mismo grupo (nivel, servicio y mensaje o plantilla), no duplicados exactos del archivo. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
 
 ## Privacidad y descarga
 

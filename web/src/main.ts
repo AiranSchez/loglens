@@ -13,7 +13,7 @@ const format = byId<HTMLSelectElement>('format')
 const status = byId('status')
 const drop = byId('drop')
 const theme = byId<HTMLButtonElement>('theme')
-const filtersPanel = byId('filters-panel')
+const filtersPanel = byId<HTMLDetailsElement>('filters-panel')
 const filters = byId<HTMLFormElement>('filters')
 const level = byId<HTMLSelectElement>('level')
 const service = byId<HTMLSelectElement>('service')
@@ -138,6 +138,7 @@ function clearReport(): void {
   groupLine = page = detailLine = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
+  filtersPanel.open = false
   results.hidden = true
   view.replaceChildren()
   releaseDownload()
@@ -193,6 +194,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
     failed = !dataResult.ok
     downloadError = false
     if (dataResult.ok) {
+      const firstResult = !report
       report = dataResult
       applied = current.query
       selectOptions(service, report.services.map(item => item.name), name => name)
@@ -209,9 +211,11 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
         send(session, queryFor(session.opened))
       })
       if (current.query.groupLine || current.query.page || current.query.detailLine) {
+        byId<HTMLDetailsElement>('explorer-panel').open = true
         const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
         target?.scrollIntoView({ block: 'start' })
       }
+      if (firstResult) results.scrollIntoView({ block: 'start' })
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
       announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)

@@ -36,8 +36,8 @@
         </div>
         <p id="status" role="status" aria-live="polite">Iniciando motor…</p>
       </section>
-      <section id="filters-panel" class="panel" aria-labelledby="filters-title" hidden>
-        <h2 id="filters-title">Filtros</h2>
+      <details id="filters-panel" class="panel disclosure" hidden>
+        <summary id="filters-title">Filtros de búsqueda</summary>
         <form id="filters">
           <div class="controls">
             <div class="field"><label for="level">Nivel</label><select id="level"></select></div>
@@ -52,7 +52,7 @@
             <button id="reset-filters" type="button">Restablecer filtros</button>
           </div>
         </form>
-      </section>
+      </details>
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="results-head">
           <h2 id="results-title">Resultados</h2>

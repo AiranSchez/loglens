@@ -1,11 +1,14 @@
 namespace loglens
 
-test "Cronología del oráculo cuenta solo incidencias fechadas" {
+test "Cronología cuenta toda la actividad y distingue incidencias" {
     let result = analyze(reference_text(), text_query())?
     assert result.bucketMinutes == 1
-    assert result.timeline.len() == 2
-    let a = result.timeline.get(0)?
-    let b = result.timeline.get(1)?
+    assert result.timeline.len() == 3
+    let normal = result.timeline.get(0)?
+    assert normal.count == 1
+    assert normal.error == 0
+    let a = result.timeline.get(1)?
+    let b = result.timeline.get(2)?
     assert a.startUtc == "2026-01-01T10:01:00Z"
     assert a.count == 2
     assert a.error == 2
@@ -40,4 +43,15 @@ test "Cronología recorta el borde por debajo del primer instante representable"
     let first = result.timeline.get(0)?
     assert first.clipped
     assert first.startUtc == "1677-09-21T00:12:43.145224192Z"
+}
+
+test "Cronología solo INFO no se confunde con ausencia de actividad" {
+    let result = analyze("2026-01-01T10:00:00Z INFO inicio\n2026-01-01T10:03:00Z INFO fin\nINFO sin fecha", text_query())?
+    assert result.timeline.len() == 2
+    assert result.undated == 1
+    let first = result.timeline.get(0)?
+    assert first.count == 1
+    assert first.warn == 0
+    assert first.error == 0
+    assert first.fatal == 0
 }

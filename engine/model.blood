@@ -93,6 +93,7 @@ struct Report {
     firstUtc: Option<str> = .None
     lastUtc: Option<str> = .None
     findings: Vec<Finding> = Vec.new()
+    findingCount: u64 = 0
 }
 
 struct Event {

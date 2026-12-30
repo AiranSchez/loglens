@@ -104,12 +104,13 @@ fn groups(mut items: Vec<GroupItem>, mut report: Report) {
         let count: u64 = 0
         for key in ranked.view_of() {
             if key.key.level != severity { continue }
+            report.findingCount = report.findingCount + 1
+            if count >= 50 { continue }
             let length = std.text.len(key.key.message)
             let end = std.num.min(length, 512)
             while !std.text.is_char_boundary(key.key.message, end) { end = end - 1 }
             report.findings.push(Finding { group: materialize(key), sample: std.text.from_utf8_slice(std.bytes.of_str(key.key.message)[..end]) ?? "" })
             count = count + 1
-            if count == 5 { break }
         }
     }
 }

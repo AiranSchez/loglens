@@ -30,6 +30,7 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
       ],
       services: [{ name: 'api', count: 3 }, { name: 'cola', count: 2 }, { name: '(sin servicio)', count: 1 }],
       timeline: [
+        { startUtc: '2026-01-01T10:00:00Z', count: 1, warn: 0, error: 0, fatal: 0 },
         { startUtc: '2026-01-01T10:01:00Z', count: 2, warn: 0, error: 2, fatal: 0 },
         { startUtc: '2026-01-01T10:02:00Z', count: 1, warn: 1, error: 0, fatal: 0 },
       ],

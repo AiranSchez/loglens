@@ -1,9 +1,9 @@
 namespace loglens
 
 @derive(Copy)
-struct Incident { time: i64, order: u8 }
+struct TimedLevel { time: i64, order: u8 }
 
-fn compare_incident(a: Incident, b: Incident) -> std.Ordering {
+fn compare_time(a: TimedLevel, b: TimedLevel) -> std.Ordering {
     if a.time < b.time { .Less } else if a.time > b.time { .Greater } else { .Equal }
 }
 
@@ -11,10 +11,10 @@ fn index_for(time: i64, width: i64) -> i64 {
     std.i64.div_floor(std.i64.div_floor(time, 60000000000), width)
 }
 
-fn add_timeline(mut incidents: Vec<Incident>, mut report: Report) {
-    if incidents.len() == 0 { return }
-    incidents.sort_by(compare_incident)
-    let items = incidents.view_of()
+fn add_timeline(mut events: Vec<TimedLevel>, mut report: Report) {
+    if events.len() == 0 { return }
+    events.sort_by(compare_time)
+    let items = events.view_of()
     let lo = items[0].time
     let hi = items[items.len() - 1].time
     let width: i64 = 1
@@ -33,7 +33,8 @@ fn add_timeline(mut incidents: Vec<Incident>, mut report: Report) {
             match items[start].order {
                 3 => bucket.warn = bucket.warn + 1,
                 4 => bucket.error = bucket.error + 1,
-                _ => bucket.fatal = bucket.fatal + 1,
+                5 => bucket.fatal = bucket.fatal + 1,
+                _ => (),
             }
             bucket.count = bucket.count + 1
             start = start + 1
