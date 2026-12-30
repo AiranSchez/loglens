@@ -92,7 +92,7 @@ let waitingFormat = false
 let groupLine = 0
 let groupByCorrelation = false
 let groupByTrace = false
-let investigation: { filters: Filters; mode: StoryMode; label: string } | undefined
+let investigation: { filters: Filters; mode: StoryMode; label: string; target: string } | undefined
 let scrollInvestigation = false
 let storyDetail = false
 let restoreStoryFocus = 0
@@ -171,7 +171,7 @@ function updateControls(): void {
   download.disabled = !report || stale || downloadError
   briefOpen.disabled = !report || stale
   if (briefOpen.disabled && briefDialog.open) briefDialog.close()
-  view.querySelectorAll<HTMLButtonElement>('[data-explorer]').forEach(button => {
+  view.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('[data-explorer]').forEach(button => {
     button.disabled = working || stale || failed || button.dataset.boundary === 'true'
   })
 }
@@ -257,6 +257,7 @@ function showMetrics(current: Session, timing: EngineTiming, first: boolean): vo
   engineTime.textContent = timeLabel(initial.engineMs)
   engineTime.dataset.ms = String(initial.engineMs)
   engineTime.dataset.executions = String(initial.executions)
+  engineCalls.hidden = initial.executions === 1
   engineCalls.textContent = initial.executions === 1 ? t("1 ejecución de Blood", "1 Blood execution") : initial.executions + t(" ejecuciones (ajuste del búfer de salida)", " executions (output buffer resize)")
   const rate = initial.engineMs > 0 ? current.firstRecords * 1000 / initial.engineMs : 0
   throughput.textContent = rate > 0 ? Math.round(rate).toLocaleString(locale()) : "—"
@@ -272,11 +273,28 @@ function showMetrics(current: Session, timing: EngineTiming, first: boolean): vo
 }
 
 function renderCurrentReport(): void {
-  if (!report) return
-  renderReport(view, report, storyDetail, selection => {
+  if (!report || !applied) return
+  renderReport(view, report, applied, storyDetail, selection => {
     if (busy() || filtersChanged() || !session?.opened) return
+    if (selection.resetQuick) {
+      filters.reset()
+      investigation = undefined
+      investigationPanel.hidden = true
+      resetSelection()
+      storyMode = "auto"
+      send(session, queryFor(session.opened))
+      return
+    }
+    if (selection.quick) {
+      if (selection.quick.level !== undefined) level.value = selection.quick.level
+      if (selection.quick.service !== undefined) service.value = selection.quick.service
+      resetSelection()
+      storyMode = "auto"
+      send(session, queryFor(session.opened))
+      return
+    }
     if (selection.group !== undefined || selection.page !== undefined || selection.detail !== undefined || selection.correlation !== undefined || selection.trace !== undefined) view.dataset.reportTarget = 'explorer-panel'
-    if (selection.storyDetail !== undefined || selection.storyMode !== undefined || selection.storyPage !== undefined || selection.window !== undefined) view.dataset.reportTarget = 'story'
+    if (selection.storyDetail !== undefined || selection.storyMode !== undefined || selection.storyPage !== undefined) view.dataset.reportTarget = 'story'
     if (selection.group !== undefined) { groupLine = selection.group; groupByTrace = groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
     if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByTrace = false; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
     if (selection.trace !== undefined) { groupLine = selection.trace; groupByTrace = true; groupByCorrelation = false; page = detailLine = 0; storyDetail = false }
@@ -577,7 +595,8 @@ function resetSelection(): void {
 
 function investigateWindow(window: InvestigationWindow): void {
   if (!session?.opened || !report || busy() || !applied) return
-  investigation ??= {filters: {...applied}, mode: storyMode, label: ""}
+  investigation ??= {filters: {...applied}, mode: storyMode, label: "", target: view.dataset.reportTarget ?? "priority-panel"}
+  view.dataset.reportTarget = window.allServices ? "story" : "priority-panel"
   if (window.allServices) { level.value = service.value = contains.value = "" }
   const lower = from.value.trim()
   const upper = to.value.trim()
@@ -585,7 +604,7 @@ function investigateWindow(window: InvestigationWindow): void {
   to.value = !window.allServices && upper && (!window.toUtc || Date.parse(upper) <= Date.parse(window.toUtc)) ? upper : window.toUtc
   investigation.label = window.label + " · " + (from.value || "inicio") + " → " + (to.value || "fin") + " UTC"
   resetSelection()
-  storyMode = "all"
+  storyMode = window.allServices ? "all" : "auto"
   scrollInvestigation = true
   send(session,queryFor(session.opened))
 }
@@ -596,7 +615,7 @@ restoreInvestigation.addEventListener("click", () => {
   investigation = undefined
   const original = saved.filters
   level.value = original.level; service.value = original.service; contains.value = original.contains; from.value = original.fromUtc; to.value = original.toUtc
-  resetSelection(); storyMode = saved.mode; scrollInvestigation = true
+  resetSelection(); storyMode = saved.mode; view.dataset.reportTarget = saved.target; scrollInvestigation = true
   send(session,queryFor(session.opened))
 })
 

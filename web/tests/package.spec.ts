@@ -46,6 +46,7 @@ for (const blocked of [true, false]) {
     const initial = requests.length
     await upload(page, `2026-01-01T10:00:00Z ERROR [api] mensaje ${marker}\n2026-01-01T10:01:00Z INFO [api] otro`, `${marker}.log`)
     await expect(page.getByRole('status')).toContainText('2 coincidencias')
+    await page.getByRole('button',{name:'Gráficas',exact:true}).click()
     await expect(page.locator('.activity-plot svg')).toHaveCount(2)
     if (blocked) await context.setOffline(true)
     await page.getByText('Filtros de búsqueda', {exact:true}).click()

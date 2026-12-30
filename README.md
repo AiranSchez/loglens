@@ -1,4 +1,4 @@
-# LogLens · 0.9.2
+# LogLens · 0.9.4
 
 Analizador estático de logs con interfaz e informes en español e inglés. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -245,3 +245,20 @@ intervalo prioritario y patrones. Las gráficas se basan en los recuentos
 exactos de la selección, también cuando no hay coincidencias. La demo
 se identifica explícitamente como datos ficticios. El modo agregado sigue
 sin exportar nombres, tiempos, identificadores ni mensajes originales.
+
+## Diagnóstico compacto (0.9.3–0.9.4)
+
+Tras leer un fichero, la vista inicial **Incidencias** muestra cinco patrones
+de mayor prioridad, agrupados por nivel, servicio y plantilla exacta del motor
+Blood. Cada fila presenta el número de registros y su primera y última fecha
+observada, con un acceso a los originales. **Mostrar más patrones** añade
+cinco filas sin reanalizar; el informe indica cuántos patrones hay en total
+y cuando se aplica el límite de 50 por nivel. Un patrón no equivale a una
+incidencia física ni implica que haya permanecido activa entre sus fechas.
+
+La cronología de operaciones vinculadas, gráficas, estadísticas y originales
+son pestañas independientes, no secciones apiladas. Las gráficas se montan
+cuando se abren. Los filtros rápidos por nivel exacto y servicio conservan
+las demás condiciones; las gráficas permiten acotar intervalos y recuperar
+la selección y vista anteriores. **Quitar filtros** restablece la selección
+completa. La rutina y los diagnósticos secundarios se despliegan bajo demanda.

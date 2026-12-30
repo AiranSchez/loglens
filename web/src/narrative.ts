@@ -1,7 +1,5 @@
 import { t, locale } from './i18n'
 import {element, disclosure} from './dashboard'
-import { priorityOverview } from './triage'
-import type { Select } from './report-ui'
 import type {LogRow, Report, StoryEntry, StoryStep, InvestigationWindow} from './protocol'
 
 const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n)
@@ -25,7 +23,6 @@ interface StoryActions {
   detail: LogRow | null
   detailRaw: string | null
   detailRawTruncated: boolean
-  select: Select
 }
 
 function duration(entry: StoryEntry): string {
@@ -204,8 +201,6 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
   section.id = 'story'
   section.className = 'table-panel narrative'
   section.append(element('h3',t("Qué ha pasado", "What happened")))
-  const priorities = priorityOverview(report, actions.select)
-  if (priorities) section.append(priorities)
   const remainder = report.matched - report.routineCount
   const pct = report.matched ? 100 * report.routineCount / report.matched : 0
   const stats = element('div')
@@ -220,8 +215,9 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
   meter.append(routine)
   const explanation = element('p',pct.toFixed(1) + t("% agrupado · Los originales siguen disponibles.", "% grouped · Original records remain available."))
   explanation.className = 'muted'
-  section.append(stats)
-  if (report.routineCount) section.append(meter,explanation)
+  const auxiliary = element('div')
+  auxiliary.append(stats)
+  if (report.routineCount) auxiliary.append(meter,explanation)
   if (report.routineReviewCount) {
     const review = element('div')
     for (const item of report.routineReviews) {
@@ -230,7 +226,7 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
       row.append(element('strong',reviewReason()[item.reason]), element('p', item.group.template), actions.group(item.group.sampleLine))
       review.append(row)
     }
-    section.append(disclosure(t("Patrones que requieren revisión · ", "Patterns to review · ") + report.routineReviewCount, review, true))
+    auxiliary.append(disclosure(t("Patrones que requieren revisión · ", "Patterns to review · ") + report.routineReviewCount, review))
   }
   if (report.durationReviewCount) {
     const list = element('div')
@@ -241,7 +237,7 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
     }
     const note = element('p',t("Duración observada entre el primer y último log del grupo, no tiempo de ejecución garantizado. Umbral: 3× la mediana y al menos 1 s adicional.", "Observed time between the first and last log of the group, not necessarily execution time. Threshold: 3× the median and at least 1 s longer."))
     note.className = 'muted'; list.prepend(note)
-    section.append(disclosure(t("Duraciones atípicas · ", "Unusual durations · ") + report.durationReviewCount + t(" grupos", " groups"),list))
+    auxiliary.append(disclosure(t("Duraciones atípicas · ", "Unusual durations · ") + report.durationReviewCount + t(" grupos", " groups"),list))
   }
   const incidentView = report.storyScope === 'incidents'
   if (report.storyCount) {
@@ -270,7 +266,8 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
       }
       if (visibleCount) {
         const hint = element('p',t("Grupos con errores, críticos o advertencias. Los recuentos no equivalen a incidencias físicas independientes.", "Groups with errors, critical records or warnings. Counts do not represent independent physical incidents."))
-        hint.className = 'muted'
+        // Each group is expandable; counts are records, not independent incidents.
+        hint.className = "muted timeline-note"
         section.append(hint,stream(report.story,actions,true))
       } else section.append(element('p',t("No hay errores ni advertencias reconocidos en esta selección.", "No recognized errors or warnings in this selection.")))
     } else {
@@ -301,7 +298,8 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
       list.append(row)
     }
     if (report.routineGroupCount > report.routines.length) list.append(element('p',t("Mostrando ", "Showing ") + report.routines.length + t(" de ", " of ") + report.routineGroupCount + t(" patrones.", " patterns.")))
-    section.append(disclosure(t("Actividad periódica agrupada · ", "Grouped periodic activity · ") + fmt(report.routineCount) + t(" registros", " records"),list))
+    auxiliary.append(disclosure(t("Actividad periódica agrupada · ", "Grouped periodic activity · ") + fmt(report.routineCount) + t(" registros", " records"),list))
   }
+  section.append(disclosure(t("Rutina y otras señales", "Routine and other signals"), auxiliary))
   return section
 }

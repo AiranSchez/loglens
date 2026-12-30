@@ -1,7 +1,7 @@
 import { element } from './dashboard'
-import type { InvestigationWindow, StoryMode } from './protocol'
+import type { Filters, InvestigationWindow, StoryMode } from './protocol'
 
-export type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number; storyMode?: StoryMode; window?: InvestigationWindow; trace?: number }
+export type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number; storyMode?: StoryMode; window?: InvestigationWindow; trace?: number; quick?: Partial<Pick<Filters, "level" | "service">>; resetQuick?: boolean }
 export type Select = (selection: ExplorerSelection) => void
 export type ReportView = 'activity' | 'statistics' | 'originals'
 

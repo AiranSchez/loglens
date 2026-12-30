@@ -2,6 +2,14 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.9.3–V0.9.4 · 30 de diciembre de 2026
+
+- Vista inicial de incidencias agrupadas por nivel, servicio y patrón exacto del motor Blood, con recuentos y primera/última fecha observada. Cinco patrones visibles inicialmente y ampliación local en tandas de cinco; límite por nivel indicado cuando corresponde.
+- Resumen compacto, pestañas independientes, cronología con análisis secundarios plegados y gráficas montadas bajo demanda. Filtros rápidos de nivel y servicio; investigación de periodo restaura la vista y condiciones anteriores.
+- Fichero real de 55 000 registros: 93 patrones de incidencia, cinco visibles inicialmente, diez al pulsar Mostrar más; los originales siguen accesibles. Comparación de archivos y publicación web fuera de esta versión.
+- Blood: 66/66 pruebas VM y nativo, check y lint correctos. Suite Playwright: 130 pruebas superadas (2 omitidas por diseño), con verificaciones adicionales de navegación y diseño tras compactar la vista. Comprobado sin desbordamiento a 320, 360, 375, 414, 768 y 1 280 px.
+
+
 ## V0.9.2 · 30 de diciembre de 2026
 
 - Informe PNG con la dirección visual Pulse elegida: distribución circular por nivel, barra de rutina probable, intervalo prioritario y patrones. Los gráficos reciben contadores exactos, sin derivarlos de cadenas formateadas. Selección vacía con gráfico neutral.

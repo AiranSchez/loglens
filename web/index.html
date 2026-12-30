@@ -11,7 +11,7 @@
       <div class="wrap top">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <h1>LogLens</h1><span class="version">v0.9.2</span>
+          <h1>LogLens</h1><span class="version">v0.9.4</span>
         </div>
         <div class="header-actions">
           <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
@@ -87,37 +87,35 @@
       </details>
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="results-head">
-          <div><p class="eyebrow" data-en="Analysis">Análisis</p><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
+          <div><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
           <div class="actions report-export">
             <button id="brief-open" type="button" class="primary" disabled data-en="Shareable report">Informe compartible</button>
-            <button id="download" type="button" disabled data-en="Download Markdown">Descargar Markdown</button>
+            <button id="download" type="button" title="Puede contener datos sensibles." disabled data-en="Download Markdown">Descargar Markdown</button>
           </div>
         </div>
         <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" data-en-aria="Import performance" hidden>
           <dl>
             <div class="engine-metric">
-              <dt data-en="Blood engine time">Tiempo del motor Blood</dt>
+              <dt data-en="Blood engine" title="Tiempo del motor Blood">Motor Blood</dt>
               <dd id="engine-time"></dd>
               <small id="engine-calls"></small>
             </div>
             <div>
-              <dt data-en="File size">Tamaño del archivo</dt>
+              <dt data-en="File size">Tamaño</dt>
               <dd id="file-size"></dd>
               <small id="file-name"></small>
             </div>
             <div>
-              <dt data-en="Records / sec">Registros / s</dt>
+              <dt data-en="Records / sec">Registros/s</dt>
               <dd id="engine-throughput"></dd>
-              <small data-en="Initial Blood analysis">Análisis inicial de Blood</small>
             </div>
           </dl>
-          <div class="metric-caption"><span data-en="WASM execution time · initial analysis, excluding disk reads and rendering.">Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>
+          <div class="metric-caption"><span data-en="Initial WASM time · excluding reads and rendering">Tiempo WASM inicial · sin lectura ni renderizado</span><span id="last-query-time" hidden></span></div>
         </section>
         <div id="investigation" class="investigation" hidden>
           <div><strong data-en="Investigating interval">Intervalo en investigación</strong><p id="investigation-label"></p></div>
           <button type="button" id="restore-investigation" data-en="Back to previous selection">Volver a la selección anterior</button>
         </div>
-        <p class="muted" data-en="The report may contain sensitive text in templates and filters. Review it before sharing.">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
         <p id="previous-result" class="muted" hidden data-en="Showing the last confirmed result. Apply valid filters to update it.">Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
         <div id="report"></div>
       </section>

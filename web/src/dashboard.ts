@@ -23,46 +23,56 @@ const muted = (text: string) => { const p = element('p', text); p.className = 'm
 export function summary(report: Report): HTMLElement {
   const section = element('section')
   section.className = 'table-panel summary'
-  section.append(element('h3', t("Qué muestran estos logs", "What these logs show")))
   const errors = count(report, 'ERROR') + count(report, 'FATAL')
   const warnings = count(report, 'WARN')
   const unknown = count(report, 'UNKNOWN')
-  const warningText = warnings === 1 ? t("1 advertencia", "1 warning") : number(warnings) + t(" advertencias", " warnings")
   const httpOnly = report.httpDerived > 0 && report.httpDerived === report.matched
-  const headline = element('p', httpOnly ? t("Respuestas HTTP: ", "HTTP responses: ") + number(errors) + " 5xx · " + number(warnings) + " 4xx." : report.matched === 0 ? t("No hay coincidencias con estos filtros.", "No matches for these filters.") :
-    unknown === report.matched ? t("No se han reconocido los niveles de estos registros. No se puede determinar si contienen errores.", "The levels of these records were not recognized. Errors cannot be ruled out.") :
-    errors > 0 ? (errors === 1 ? t("Se ha detectado 1 registro de error o crítico y ", "Detected 1 error or critical record and ") : t("Se han detectado ", "Detected ") + number(errors) + t(" registros de error o críticos y ", " error or critical records and ")) + warningText + '.' :
-      warnings > 0 ? t("No se han detectado errores ni críticos; hay ", "No errors or critical records detected; ") + warningText + '.' :
-        t("No se han detectado errores, críticos ni advertencias en los registros interpretados.", "No errors, critical records or warnings detected in the interpreted records."))
+  const headline = element('h3', httpOnly ? t("Respuestas HTTP: ", "HTTP responses: ") + number(errors) + " 5xx · " + number(warnings) + " 4xx" :
+    report.matched === 0 ? t("No hay coincidencias con estos filtros.", "No matches for these filters.") :
+    unknown === report.matched ? t("Niveles desconocidos. No se puede determinar si contienen errores.", "Unknown levels. Errors cannot be ruled out.") :
+    errors ? t("Errores detectados", "Errors detected") :
+    warnings ? (warnings === 1 ? t("1 advertencia", "1 warning") : number(warnings) + t(" advertencias", " warnings")) :
+    t("Sin errores ni advertencias reconocidos", "No recognized errors or warnings"))
   headline.className = errors ? 'summary-error' : warnings || unknown || report.rejected ? 'summary-warning' : 'summary-ok'
-  section.append(headline)
+  const header = element('div')
+  header.className = 'summary-heading'
+  header.append(headline)
+  if (report.firstUtc && report.lastUtc) {
+    const period = element('p', time(report.firstUtc) + ' → ' + time(report.lastUtc))
+    period.className = 'summary-period'
+    header.append(period)
+  } else if (report.matched) header.append(muted(t("No se han reconocido fechas.", "No timestamps recognized.")))
+  section.append(header)
   const stats = element('dl')
   stats.className = 'stats diagnosis-stats'
-  for (const [label, value, hint, severity] of [
-    [t("Registros analizados", "Records analyzed"), report.matched, number(report.accepted + report.rejected) + t(" registros de entrada", " input records"), ''],
-    [httpOnly ? "HTTP 5xx" : t("Errores y críticos", "Errors and critical"), errors, httpOnly ? t("Estado HTTP", "HTTP status") : count(report, 'FATAL') + ' FATAL', 'ERROR'],
-    [httpOnly ? "HTTP 4xx" : t("Advertencias", "Warnings"), warnings, httpOnly ? t("Estado HTTP", "HTTP status") : 'WARN', 'WARN'],
-    [t("Repeticiones", "Repetitions"), report.matched - report.groupCount, number(report.groupCount) + t(" grupos distintos", " distinct groups"), ''],
+  for (const [label, value, severity] of [
+    [t("Registros", "Records"), report.matched, ''],
+    [httpOnly ? "HTTP 5xx" : t("Errores y críticos", "Errors and critical"), errors, 'ERROR'],
+    [httpOnly ? "HTTP 4xx" : t("Advertencias", "Warnings"), warnings, 'WARN'],
+    [t("Repeticiones", "Repetitions"), report.matched - report.groupCount, ''],
   ] as const) {
     const box = element('div')
     box.dataset.level = severity
-    box.append(element('dt', label), element('dd', number(value)), element('small', hint))
+    box.append(element('dt', label), element('dd', number(value)))
     stats.append(box)
   }
   section.append(stats)
-  if (report.httpDerived) section.append(muted(t("Clasificación HTTP inferida: ", "Inferred HTTP classification: ") + number(report.httpDerived) + t(" registros de acceso (1xx–3xx INFO, 4xx WARN, 5xx ERROR). No son niveles emitidos por la aplicación.", " access records (1xx–3xx INFO, 4xx WARN, 5xx ERROR). These are not application-emitted log levels.")))
-  const period = element('div')
-  period.className = 'observed-period'
-  period.append(element('h4', t("Periodo observado (UTC)", "Observed period (UTC)")))
-  if (report.firstUtc && report.lastUtc) {
-    period.append(element('p', time(report.firstUtc) + ' → ' + time(report.lastUtc)))
-  } else period.append(element('p', t("No se han reconocido fechas.", "No timestamps recognized.")))
-  if (report.undated) period.append(element('small', number(report.undated) + t(" registros sin fecha.", " undated records.")))
-  section.append(period)
-  if (report.coverage) section.append(muted(t("Cobertura de la exportación: ", "Export coverage: ") + report.coverage + t(". El fichero puede contener solo una parte del periodo solicitado.", ". The file may contain only part of the requested period.")))
-  if (unknown || report.rejected || report.warningCount) section.append(muted(t("Calidad del análisis: ", "Analysis quality: ") + unknown + t(" registros sin nivel reconocido; ", " records with unrecognized level; ") +
-    report.rejected + t(" descartados; ", " rejected; ") + report.warningCount + t(" avisos de lectura.", " parsing notices.")))
-  section.append(element('small', t("Repeticiones = registros adicionales con el mismo servicio, nivel y mensaje o plantilla. No equivale a operaciones repetidas.", "Repetitions are additional records with the same service, level and message or template. They do not represent repeated operations.")))
+  const alerts = [unknown ? number(unknown) + t(" sin nivel reconocido", " unrecognized levels") : "",
+    report.rejected ? number(report.rejected) + t(" descartados", " rejected") : "",
+    report.undated ? number(report.undated) + t(" registros sin fecha", " undated records") : "",
+    report.warningCount ? number(report.warningCount) + t(" avisos de lectura", " parsing notices") : "",
+    report.coverage ? t("Exportación posiblemente parcial", "Possibly partial export") : ""].filter(Boolean)
+  if (alerts.length) {
+    const info = element('p', alerts.join(' · '))
+    info.className = 'summary-caution'
+    section.append(info)
+  }
+  const details = element('div')
+  details.append(muted(number(report.accepted + report.rejected) + t(" registros de entrada · ", " input records · ") + number(report.groupCount) + t(" grupos distintos.", " distinct groups.")))
+  if (report.httpDerived) section.append(muted(t("Clasificación HTTP inferida: ", "Inferred HTTP classification: ") + number(report.httpDerived) + t(" registros. No son niveles emitidos por la aplicación.", " records. These are not application-emitted log levels.")))
+  if (report.coverage) details.append(muted(t("Cobertura de la exportación: ", "Export coverage: ") + report.coverage))
+  details.append(muted(t("Las repeticiones agrupan registros del mismo servicio, nivel y patrón. No equivalen a operaciones repetidas.", "Repetitions group records with the same service, level and pattern, not repeated operations.")))
+  section.append(disclosure(t("Más detalles", "More details"), details))
   return section
 }
 
