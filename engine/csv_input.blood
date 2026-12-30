@@ -19,8 +19,8 @@ fn csv_header(row: csv.OwnedRecord, line: u64, offset: u64) -> Columns fails { D
         match name {
             "message" | "msg" | "line" => columns.message = header_column(columns.message, i, line, offset)?,
             "timestamp" | "time" | "ts" => columns.timestamp = header_column(columns.timestamp, i, line, offset)?,
-            "level" | "severity" => columns.level = header_column(columns.level, i, line, offset)?,
-            "service" | "app" | "source" => columns.service = header_column(columns.service, i, line, offset)?,
+            "level" | "severity" | "loglevel" => columns.level = header_column(columns.level, i, line, offset)?,
+            "service" | "app" | "source" | "service_name" | "category" => columns.service = header_column(columns.service, i, line, offset)?,
             _ => (),
         }
         names.push(name)
@@ -78,8 +78,8 @@ fn read_csv(bytes: [u8], bom: u64, mut analysis: Analysis) -> () fails { DomainE
             level: csv_field(record, columns.level),
             service: csv_field(record, columns.service),
         }
-        if structured(fields, line, start, mut analysis.report)? is .Some(event) {
-            count_event(mut analysis, event, start)?
+        if structured(enrich(move fields), line, start, mut analysis.report)? is .Some(event) {
+            count_event(mut analysis, event, start, bytes[start - bom..cursor.at])?
         }
     }
 }

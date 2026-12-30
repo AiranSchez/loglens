@@ -22,7 +22,7 @@ fn known_level(s: str) -> Option<str> {
     match std.text.ascii_upper_str(s) {
         "TRACE" => .Some("TRACE"),
         "DEBUG" => .Some("DEBUG"),
-        "INFO" => .Some("INFO"),
+        "INFO" | "INFORMATION" => .Some("INFO"),
         "WARN" | "WARNING" => .Some("WARN"),
         "ERROR" | "ERR" => .Some("ERROR"),
         "FATAL" | "CRITICAL" => .Some("FATAL"),

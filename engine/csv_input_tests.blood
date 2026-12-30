@@ -42,3 +42,25 @@ test "Posición CSV: error tras registro multilínea, con BOM" {
     assert error.line == .Some(4)
     assert error.byteOffset == .Some(std.bytes.of_str(file).len() - 1)
 }
+
+test "CSV estilo Grafana extrae JSON .NET en columna Line sin perder timestamp exterior" {
+    let file = "Time,Line\n2026-01-01T10:00:00Z,\"{\"\"Message\"\":\"\"Error 404\"\",\"\"LogLevel\"\":\"\"Error\"\",\"\"Category\"\":\"\"Example.Api\"\"}\""
+    let report = analyze(file, csv_query())?
+    let row = report.rows.get(0)?
+    assert row.message == "Error 404"
+    assert row.level == "ERROR"
+    assert row.service == "Example.Api"
+    assert row.timeUtc == .Some("2026-01-01T10:00:00Z")
+}
+
+test "CSV estilo Loki reconoce mensaje logfmt escapado" {
+    let inner = r#"message="{\"Message\":\"Error 500\",\"LogLevel\":\"Error\"}" "#
+    let fields = enrich(Fields { message: inner })
+    assert fields.message == "Error 500"
+    assert fields.level == "Error"
+}
+
+test "Timestamp ISO del mensaje rescata la fecha local sin zona de Grafana" {
+    let fields = enrich(Fields { timestamp: "2026-01-01 10:00:00", message: r#"{"Message":"Fallo","Timestamp":"2026-01-01T10:00:00Z"}"# })
+    assert fields.timestamp == "2026-01-01T10:00:00Z"
+}

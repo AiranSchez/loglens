@@ -40,13 +40,14 @@ Formato: Texto plano
 | cola | 2 |
 | &#40;sin servicio&#41; | 1 |
 
-## Grupos · 5 de 5
+## Grupos · 6 de 6
 
 | Nivel | Servicio | Plantilla | Coincidencias | Línea | Primera UTC | Última UTC |
 | --- | --- | --- | --- | --- | --- | --- |
-| ERROR | api | Pedido &#60;n&#62; | 2 | 2 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:45Z |
 | INFO | api | Inicio | 1 | 1 | 2026-01-01T10:00:00Z | 2026-01-01T10:00:00Z |
 | WARN | cola | Reintento 東京 🚀 | 1 | 4 | 2026-01-01T10:02:00Z | 2026-01-01T10:02:00Z |
+| ERROR | api | Pedido 123 | 1 | 2 | 2026-01-01T10:01:45Z | 2026-01-01T10:01:45Z |
+| ERROR | api | Pedido 456 | 1 | 3 | 2026-01-01T10:01:05Z | 2026-01-01T10:01:05Z |
 | ERROR | cola | Falló envío | 1 | 5 | — | — |
 | UNKNOWN | &#40;sin servicio&#41; | Texto libre | 1 | 6 | — | — |
 

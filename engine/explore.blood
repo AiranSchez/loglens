@@ -1,0 +1,45 @@
+namespace loglens
+
+fn compare_line(a: GroupItem, b: GroupItem) -> std.Ordering {
+    if a.line < b.line { return .Less }
+    if a.line > b.line { return .Greater }
+    .Equal
+}
+
+fn log_row(item: GroupItem, maximum: u64) -> LogRow {
+    let length = std.text.len(item.message)
+    let end = std.num.min(length, maximum)
+    while !std.text.is_char_boundary(item.message, end) { end = end - 1 }
+    LogRow {
+        line: item.line, level: item.level.clone(), service: item.service.clone(),
+        timeUtc: match item.time { .Some(ns) => .Some(utc(ns)), .None => .None },
+        message: std.text.from_utf8_slice(std.bytes.of_str(item.message)[..end]) ?? "",
+        truncated: end != length,
+    }
+}
+
+fn explore(mut items: Vec<GroupItem>, q: Query, mut report: Report) {
+    let selected: Option<GroupItem> = .None
+    if q.groupLine != 0 {
+        for item in items.view_of() {
+            if item.line == q.groupLine { selected = .Some(item.clone()); break }
+        }
+    }
+    items.sort_by(compare_line)
+    report.groupLine = if selected is .Some(_) { q.groupLine } else { 0 }
+    report.page = q.page
+    let start = q.page * 20
+    for item in items.view_of() {
+        if selected is .Some(key) {
+            if compare_key(key, item) != .Equal { continue }
+        }
+        let index = report.rowCount
+        report.rowCount = index + 1
+        if index >= start && index < start + 20 {
+            report.rows.push(log_row(item, 2048))
+        }
+        if q.detailLine != 0 && item.line == q.detailLine {
+            report.detail = .Some(log_row(item, 65536))
+        }
+    }
+}

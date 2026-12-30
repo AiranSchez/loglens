@@ -1,0 +1,26 @@
+namespace loglens
+
+test "Explorador pagina resultados y filtra el grupo por línea" {
+    let input = "ERROR [api] Error 404\nERROR [api] Error 500\nERROR [api] Error 404"
+    let query = r#"{"version":1,"format":"text","level":"","service":"","contains":"","fromUtc":"","toUtc":"","groupLine":1,"page":0,"detailLine":3}"#
+    let report = analyze(input, query)?
+    assert report.matched == 3
+    assert report.rowCount == 2
+    assert report.rows.len() == 2
+    assert (report.rows.get(0)?).line == 1
+    assert (report.rows.get(1)?).line == 3
+    let .Some(detail) = report.detail else { std.test.fail_msg("missing detail"); return }
+    assert detail.message == "Error 404"
+    assert report.detailRaw == .Some("ERROR [api] Error 404")
+}
+
+test "Explorador muestra páginas en orden de archivo y detalle Unicode" {
+    let input = std.text.repeat("INFO [api] ejemplo 🚀\n", 25)
+    let query = r#"{"version":1,"format":"text","level":"","service":"","contains":"","fromUtc":"","toUtc":"","page":1,"detailLine":25}"#
+    let report = analyze(input, query)?
+    assert report.rowCount == 25
+    assert report.rows.len() == 5
+    assert (report.rows.get(0)?).line == 21
+    let .Some(detail) = report.detail else { std.test.fail_msg("missing detail"); return }
+    assert detail.message == "ejemplo 🚀"
+}

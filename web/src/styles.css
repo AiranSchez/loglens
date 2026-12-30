@@ -60,3 +60,5 @@ caption { text-align: start; margin: .15rem 0 .65rem; font-weight: 700; font-siz
 .compact td:first-child { min-width: 7rem; }
 .bar { background: var(--accent); opacity: .65; height: .3rem; border-radius: 1rem; margin-top: .2rem; }
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .75rem; }
+
+.log-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflow: auto; padding: .75rem; border: 1px solid var(--line); }

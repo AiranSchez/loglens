@@ -4,6 +4,7 @@ struct GroupItem {
     level: str
     service: str
     template: str
+    message: str
     line: u64
     time: Option<i64>
 }
@@ -27,17 +28,9 @@ fn template_for(message: str) -> str {
             continue
         }
         let start = i
-        let digits = true
-        while i < source.len() && !template_space(source[i]) {
-            digits = digits && std.text.is_ascii_digit(source[i])
-            i = i + 1
-        }
+        while i < source.len() && !template_space(source[i]) { i = i + 1 }
         if !out.is_empty() { out.push_byte(' ') }
-        if digits && i - start >= 3 {
-            out.push_str("<n>")
-        } else {
-            out.push_bytes(source[start..i])
-        }
+        out.push_bytes(source[start..i])
     }
     out.into_str() ?? ""
 }

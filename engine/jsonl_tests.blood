@@ -47,3 +47,13 @@ test "JSONL iguala el oráculo de seis registros" {
     assert report.undated == 2
     assert (report.levels.get(4)?).count == 3
 }
+
+test "JSONL reconoce formato .NET y niveles Information" {
+    let line = r#"{"Timestamp":"2026-01-01T10:00:00Z","LogLevel":"Information","Message":"Inicio","Category":"Example.Api"}"#
+    let report = analyze(line, jsonl_query())?
+    let row = report.rows.get(0)?
+    assert row.level == "INFO"
+    assert row.service == "Example.Api"
+    assert row.message == "Inicio"
+    assert row.timeUtc == .Some("2026-01-01T10:00:00Z")
+}
