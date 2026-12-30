@@ -2,6 +2,12 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.5.2 · 30 de diciembre de 2026
+
+- Estadísticas y originales ahora son vistas independientes del área de cronología y gráficas. Distribución por nivel/servicio con porcentajes y barras, grupos e incidencias con acceso directo a sus registros; lista paginada de registros con mensaje compacto, nivel, servicio, detalle original expandible y copia explícita.
+- Se conserva la cronología, gráficas, métricas, filtros globales y consultas Blood. Navegación local entre vistas sin reanalizar; selección de patrón o traza abre originales. El registro copiado coincide con el original proporcionado por el motor (se advierte si está recortado).
+- 94 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 omitidas por diseño); build correcto. Prueba de copia mediante un doble del portapapeles, no sobrescribe el portapapeles del usuario. CSV real de 1.000 registros: estadísticas, 11 WARN, originales, detalle y retorno a gráfica con selección de 93 registros; comprobado responsive. Sin datos reales versionados.
+
 ## V0.5.1 · 30 de diciembre de 2026
 
 - Iteración Hallmark Workbench: portada con fragmento de la demo y acción de importación independiente; diagnóstico en dos columnas con navegación y resumen lateral, cronología como área principal. Sin nuevos frameworks, dependencias ni cambios de motor.

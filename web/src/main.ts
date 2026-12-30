@@ -186,6 +186,7 @@ function clearReport(): void {
   filtersPanel.open = false
   results.hidden = true
   disposeActivityCharts()
+  delete view.dataset.reportTarget
   view.replaceChildren()
   releaseDownload()
 }
@@ -221,6 +222,8 @@ function renderCurrentReport(): void {
   if (!report) return
   renderReport(view, report, storyDetail, selection => {
     if (busy() || filtersChanged() || !session?.opened) return
+    if (selection.group !== undefined || selection.page !== undefined || selection.detail !== undefined || selection.correlation !== undefined || selection.trace !== undefined) view.dataset.reportTarget = 'explorer-panel'
+    if (selection.storyDetail !== undefined || selection.storyMode !== undefined || selection.storyPage !== undefined || selection.window !== undefined) view.dataset.reportTarget = 'story'
     if (selection.group !== undefined) { groupLine = selection.group; groupByTrace = groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
     if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByTrace = false; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
     if (selection.trace !== undefined) { groupLine = selection.trace; groupByTrace = true; groupByCorrelation = false; page = detailLine = 0; storyDetail = false }
@@ -309,15 +312,14 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
         view.querySelector<HTMLButtonElement>("[data-story-original=" + JSON.stringify(String(restoreStoryFocus)) + "]")?.focus({preventScroll:true})
         restoreStoryFocus = 0
       } else if (current.query.groupLine || current.query.page || current.query.detailLine) {
-        byId<HTMLDetailsElement>('explorer-panel').open = true
-        const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
-        target?.scrollIntoView({ block: 'start' })
+        const target = current.query.detailLine ? view.querySelector<HTMLElement>('#explorer-panel .log-detail') : view.querySelector<HTMLElement>('#log-explorer')
+        if (view.dataset.reportTarget === 'explorer-panel') { target?.scrollIntoView({ block: 'start' }); if (current.query.detailLine) target?.focus({preventScroll:true}) }
       }
       investigationPanel.hidden = !investigation
       investigationLabel.textContent = investigationCopy(investigation?.label ?? "")
       if (scrollInvestigation) { scrollInvestigation = false; results.scrollIntoView({block:"start"}) }
       else if (firstResult) results.scrollIntoView({ block: 'start' })
-      else if (storyChanged && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
+      else if (storyChanged && view.dataset.reportTarget === 'story' && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
       announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)

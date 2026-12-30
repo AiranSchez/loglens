@@ -218,6 +218,7 @@ test('El límite de 10 segundos descarta la sesión y permite volver a abrir', a
   await page.getByRole('button', { name: 'Reiniciar motor' }).click()
   await expect(page.getByRole('status')).toHaveText(readyText)
   await upload(page, 'INFO sesión nueva')
+  await page.getByRole('button',{name:'Estadísticas',exact:true}).click()
   await page.getByText(/Todos los grupos ·/).click()
   await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'sesión nueva' })).toBeVisible()
 })
