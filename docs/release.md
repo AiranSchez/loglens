@@ -2,7 +2,7 @@
 
 ## Alcance
 
-El lanzamiento público todavía no se ha realizado. Este candidato conserva la
+En la versión 0.9.9 todavía no se había realizado el lanzamiento público. Este candidato conserva la
 arquitectura local: Blood/WASM en un Web Worker y una interfaz estática; ningún
 backend, analítica web, fuente remota o servicio de IA. La demo es sintética y
 se genera en el navegador. El código se publica bajo licencia MIT; el
@@ -76,5 +76,25 @@ Astro y Vercel. No se modificó ni publicó el repositorio original.
 - La prueba de iPhone usa el perfil móvil de Playwright y WebKit de escritorio;
   no sustituye una prueba en un iPhone físico. En móviles con poca memoria
   pueden ser necesarios archivos más pequeños.
-- Confirmar funcionamiento con cabeceras y MIME reales de Vercel tras el
-  despliegue. Ninguna compilación local autoriza enviar ficheros a un servidor.
+- Cabeceras y MIME reales de Vercel comprobados en el lanzamiento 0.10.0.
+  Ninguna compilación local autoriza enviar ficheros a un servidor.
+
+## Lanzamiento 0.10.0 (30 de diciembre de 2026)
+
+- Aplicación pública: https://www.airanschez.com/loglens/
+- Código fuente: [v0.10.0](https://github.com/AiranSchez/loglens/tree/v0.10.0),
+  commit `4218779262e35690780b5246145a1dc00eb7fcd9`.
+- Portfolio: commit [1429c8d](https://github.com/AiranSchez/Blog-2.0/commit/1429c8de7c24137293fabf1e1616cb8ffac3be04)
+  con el bundle estático, los enlaces por idioma y las rutas explícitas.
+- Vercel confirmó el despliegue. Dominio con y sin www: HTTP 200; WASM
+  `application/wasm`; asset inexistente: HTTP 404. CSP, nosniff y referrer
+  aplicados en la respuesta HTTP.
+- Importación en los tres idiomas desde Proyectos; demo pública de 55.000
+  registros, filtro y restauración; cero solicitudes de red después de
+  importar. En una prueba Chromium el motor tardó 533,9 ms para 77,14 MiB.
+- Perfil iPhone 13 en WebKit: imagen de Proyectos sin recorte, navegación
+  y los 55.000 registros analizados, sin desbordamiento horizontal.
+- Portfolio: tipos sin errores ni advertencias, 40 unitarias, 3 pruebas
+  de build y 18 casos de Proyectos (15 originales y 3 nuevos verificados
+  tras corregir la ruta en desarrollo). Pruebas de privacidad y metadatos
+  de LogLens V0.10.0: 9/9.

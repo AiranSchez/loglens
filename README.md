@@ -308,7 +308,7 @@ El ejemplo genera 55.000 registros JSONL de seis horas en el navegador, con apro
 La versión de producción incluye favicon, metadatos para compartir, avisos de
 dependencias y una política de seguridad de contenido que limita la red al
 origen del sitio. El [plan de publicación](docs/release.md) recoge el montaje
-en la web personal y las comprobaciones pendientes del despliegue real.
+en la web personal y las comprobaciones del despliegue real.
 
 ## Publicación (0.10.0)
 
