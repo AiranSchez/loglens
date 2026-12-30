@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { harnessURL, productURL } from './tests/urls'
+import { harnessURL, productURL, productPort, probePort } from './tests/urls'
 
 const dev = process.env.LOGLENS_TEST_DEV === '1'
 
@@ -12,11 +12,11 @@ export default defineConfig({
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],
   webServer: dev ? {
-    command: 'npm run dev -- --port 5173',
+    command: `npm run dev -- --port ${productPort}`,
     url: productURL,
     reuseExistingServer: false,
   } : [
-    { command: 'npm run preview -- --port 4173', url: productURL, reuseExistingServer: false },
-    { command: 'npm run preview -- --mode probe --port 4273', url: harnessURL, reuseExistingServer: false },
+    { command: `npm run preview -- --port ${productPort}`, url: productURL, reuseExistingServer: false },
+    { command: `npm run preview -- --mode probe --port ${probePort}`, url: harnessURL, reuseExistingServer: false },
   ],
 })

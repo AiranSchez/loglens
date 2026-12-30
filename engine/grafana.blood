@@ -1,0 +1,31 @@
+namespace loglens
+
+fn starts_text(bytes: [u8], prefix: str) -> bool {
+    let p = std.bytes.of_str(prefix)
+    bytes.len() >= p.len() && std.bytes.cmp(std.text.from_utf8_slice(bytes[..p.len()]) ?? "", prefix) == .Equal
+}
+
+fn grafana_metadata(raw: [u8], line: u64, mut report: Report) -> bool {
+    if line == 1 && raw.len() <= 512 && starts_text(raw, "\"") && std.bytes.find(raw, 0, raw.len(), "lines shown") < raw.len() {
+        report.coverage = .Some(std.text.from_utf8_slice(raw) ?? "")
+        return true
+    }
+    report.coverage is .Some(_) && line <= 5 &&
+        (starts_text(raw, "Total bytes processed:") || starts_text(raw, "Common labels:"))
+}
+
+fn grafana_fields(raw: [u8]) -> Option<Fields> {
+    let first = token_end(raw, 0)
+    if first == 0 || first >= raw.len() || raw[first] != '\t' { return .None }
+    for byte in raw[..first] {
+        if !std.text.is_ascii_digit(byte) { return .None }
+    }
+    let start = first + 1
+    let end = token_end(raw, start)
+    if end >= raw.len() || raw[end] != '\t' { return .None }
+    let timestamp = std.text.from_utf8_slice(raw[start..end]) ?? ""
+    if time_ns(timestamp) is .None { return .None }
+    let message = trim_field(std.text.from_utf8_slice(raw[end + 1..]) ?? "")
+    if message == "" { return .None }
+    .Some(Fields { timestamp, message })
+}

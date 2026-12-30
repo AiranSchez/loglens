@@ -1,4 +1,4 @@
-# LogLens · 0.2.0
+# LogLens · 0.3.3
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -42,7 +42,7 @@ vuelve a compilar el WASM antes de ejecutar o empaquetar la web.
 
 En CSV y JSONL, las claves reconocidas son `message/msg/line`,
 `timestamp/time/ts`, `level/severity` y `service/app/source`.
-También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
+Reconoce los TXT exportados desde Grafana (cabecera de cobertura, epoch ms, fecha ISO y mensaje separado por tabuladores) y CSV con Date/Time/Line, etiquetas source y service_name simultáneas. La cabecera de exportación no cuenta como evento. También reconoce los campos JSON de .NET (Timestamp, Message, LogLevel y Category), y CSV de Grafana con Time y Line que contiene JSON o un mensaje logfmt escapado. Estos patrones se validaron con datos sintéticos; otros esquemas pueden necesitar adaptación.
 
 La fecha y los demás metadatos son opcionales. Ejemplos artificiales:
 
@@ -69,7 +69,7 @@ coinciden con un rango temporal.
 
 ## Explorar incidencias
 
-Los grupos conservan los números y códigos de error y solo normalizan los espacios. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
+Los grupos conservan los números y códigos de error por defecto; cuando el log estructurado declara explícitamente una plantilla .NET, usan esa plantilla con discriminadores de error, resultado y contexto. El diagnóstico muestra recuentos de errores y advertencias, periodo observado, registros y repeticiones. La cronología representa todos los registros fechados y, en una escala separada, errores y advertencias por intervalo. Se muestran hasta 50 grupos por nivel de incidencia (FATAL, ERROR y WARN); se indica el total si hay más. El explorador y las tablas detalladas se abren bajo petición. Las repeticiones son registros adicionales dentro de un mismo grupo (nivel, servicio y mensaje o plantilla), no duplicados exactos del archivo. Los recuentos son de registros, no operaciones únicas, y los registros sin nivel reconocido no prueban ausencia de incidencias. Pulsa Ver registros en un grupo para examinar sus eventos, navega páginas de hasta 20 registros o selecciona Detalle para ver el mensaje y el registro original (hasta 32 KiB de datos crudos). Los filtros de la página principal se aplican antes de agrupar, mientras que la selección de grupo solo acota el explorador. El resumen Markdown sigue representando los filtros globales.
 
 ## Privacidad y descarga
 
@@ -112,3 +112,28 @@ desplegado ni modificado el sitio personal.
 **Licencia propuesta:** [MIT](LICENSE), con titularidad pendiente de
 confirmación antes de publicar. El compilador, el runtime y las dependencias
 conservan sus propios avisos y condiciones. Los [avisos incluidos con Blood 0.0.26](web/public/legal/blood/THIRD-PARTY-NOTICES.md) se conservan en el paquete.
+
+## Cronología operativa (0.3)
+
+El panel «Qué ha pasado» separa rutinas probables de otros registros, sin borrarlos.
+Solo se pliegan patrones de nivel INFO/DEBUG/TRACE, con al menos 12 eventos
+fechados durante al menos cinco minutos, y una cadencia sin huecos grandes.
+Para mensajes de inicio/fin de endpoint se exige el mismo servicio, endpoint
+e identificador de traza, un único inicio y fin y tiempos dentro del margen
+(1 s absoluto, y máximo 4 veces la mediana o 250 ms). Para señales como
+heartbeat, polling o snapshots se exige contenido estable. Patrones con
+señales de fallo, cambios, parejas incompletas o cadencia irregular se
+mantienen visibles para revisión. No es una clasificación de causa raíz.
+
+Los eventos con nombre estructurado y los WARN/ERROR/FATAL se priorizan,
+y se correlacionan cuando comparten un identificador de solicitud, operación,
+correlación, transacción, comando o traza reconocido. No se presume que una
+coincidencia sea una operación única. Los demás registros se pueden abrir
+en la misma cronología o en el explorador original, y no se envía nada fuera
+del navegador. Las reglas no dependen del dominio de una aplicación.
+
+La cronología presenta filas compactas por fecha y hora UTC, gravedad máxima, duración observada y número de logs. Pulsa en un evento para desplegar sus pasos; el detalle y el registro original se consultan en la propia cronología. Los grupos correlacionados pueden abrirse completos en el explorador paginado. Las gráficas y estadísticas siguen disponibles como análisis secundario.
+
+Al encontrar advertencias o errores, la cronología abre por defecto la vista de incidencias. Cada grupo conserva sus registros correlacionados y se ordena por la primera incidencia observada. La vista de actividad completa permite recuperar los demás grupos con paginación y las rutinas plegadas permanecen accesibles. El recuento de repeticiones no implica que las operaciones normales sean ruido.
+
+El encabezado de resultados muestra el tamaño exacto del fichero en bytes (con unidad legible) y el tiempo de ejecución del motor Blood en WASM para el análisis inicial. El cronómetro suma las llamadas a loglens_query, incluido un eventual reintento por tamaño del búfer de salida; excluye lectura del fichero, transferencia, validación de resultados y renderizado. Conserva la medida inicial al filtrar y muestra por separado la última consulta.

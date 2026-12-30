@@ -36,7 +36,7 @@ scope.onmessage = async ({ data }: MessageEvent<Command>) => {
 // Instrumentación exclusiva de P0; no se distribuirá con la aplicación.
 function exercise(engine: EngineExports, command: Extract<Command, { type: 'run' }>, product: boolean): ProbeReport {
   const report: ProbeReport = {
-    results: [], pages: [], growth: false, guarded: true, capacities: [], retrySizes: [],
+    results: [], timings: [], pages: [], growth: false, guarded: true, capacities: [], retrySizes: [],
     outstanding: 0, allocationFailure: false, freesAfterFailure: 0,
   }
   const allocations = new Map<number, number>()
@@ -110,6 +110,7 @@ function exercise(engine: EngineExports, command: Extract<Command, { type: 'run'
       const expectedLive = command.files[i % command.files.length].byteLength === 0 ? 0 : 1
       if (allocations.size !== expectedLive) throw new Error('Reserva temporal pendiente')
       report.results.push(result)
+      report.timings.push(session.timing)
       report.pages.push(engine.memory.buffer.byteLength / 65536)
     }
     session.close()

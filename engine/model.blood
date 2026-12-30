@@ -10,8 +10,11 @@ struct Query {
     fromUtc: str
     toUtc: str
     groupLine: u64 = 0
+    groupByCorrelation: bool = false
     page: u64 = 0
     detailLine: u64 = 0
+    storyPage: u64 = 0
+    storyMode: str = "all"
 }
 
 @derive(std.Json)
@@ -50,6 +53,9 @@ struct LogRow {
 }
 
 @derive(std.Json)
+struct Finding { group: Group, sample: str }
+
+@derive(std.Json)
 struct Bucket {
     startUtc: str
     clipped: bool
@@ -61,6 +67,27 @@ struct Bucket {
 
 @derive(std.Json)
 struct Diagnostic { code: str, line: Option<u64>, byteOffset: Option<u64> }
+
+@derive(std.Json)
+struct StoryStep { row: LogRow, eventName: str, outcome: str }
+
+@derive(std.Json)
+struct StoryEntry {
+    correlation: str
+    notable: bool
+    peakLevel: str
+    incidentUtc: Option<str>
+    count: u64
+    firstUtc: Option<str>
+    lastUtc: Option<str>
+    steps: Vec<StoryStep>
+}
+
+@derive(std.Json)
+struct RoutineReview { group: Group, reason: str }
+
+@derive(std.Json)
+struct RoutineGroup { group: Group, maxGapSeconds: u64, maxLatencyMs: u64 }
 
 @derive(std.Json)
 struct Report {
@@ -83,9 +110,26 @@ struct Report {
     rowCount: u64 = 0
     page: u64 = 0
     groupLine: u64 = 0
+    groupByCorrelation: bool = false
     detail: Option<LogRow> = .None
     detailRaw: Option<str> = .None
     detailRawTruncated: bool = false
+    coverage: Option<str> = .None
+    firstUtc: Option<str> = .None
+    lastUtc: Option<str> = .None
+    findings: Vec<Finding> = Vec.new()
+    findingCount: u64 = 0
+    routineCount: u64 = 0
+    routineGroupCount: u64 = 0
+    routines: Vec<RoutineGroup> = Vec.new()
+    routineReviewCount: u64 = 0
+    routineReviews: Vec<RoutineReview> = Vec.new()
+    storyCount: u64 = 0
+    storyNotableCount: u64 = 0
+    storyIncidentCount: u64 = 0
+    storyScope: str = "all"
+    storyPage: u64 = 0
+    story: Vec<StoryEntry> = Vec.new()
 }
 
 struct Event {
@@ -94,6 +138,8 @@ struct Event {
     level: str
     service: str
     message: str
+    pattern: str = ""
+    signals: Signals = Signals {}
 }
 
 fn domain(code: str) -> DomainError { DomainError { code: code.clone() } }

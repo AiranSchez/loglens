@@ -1,0 +1,37 @@
+namespace loglens
+
+test "TXT de Grafana ignora metadatos y reconoce el payload estructurado" {
+    let raw = "\"3 lines shown — 50% of 1h\"\nTotal bytes processed: \"1 MB\"\nCommon labels: {}\n\n\n"
+    let json = r#"{"Timestamp":"2026-01-01T10:00:00Z","LogLevel":"Warning","Message":"Example queue delayed","Category":"Example.Worker","State":{"{OriginalFormat}":"Example queue delayed"}}"#
+    let payload = std.json.encode(json)
+    raw.push("1767261600000\t2026-01-01T10:00:00Z\tmessage=${payload} \n")
+    raw.push("1767261600001\t2026-01-01T10:00:01Z\tmessage=\"2026-01-01 10:00:01.001 +00:00 info: [EXAMPLE] Completed\" \n")
+    let report = analyze(raw, text_query())?
+    assert report.accepted == 2
+    assert report.rejected == 0
+    assert report.undated == 0
+    assert report.coverage is .Some(_)
+    assert (report.levels.get(2)?).count == 1
+    assert (report.levels.get(3)?).count == 1
+    assert report.findings.len() == 1
+    assert (report.findings.get(0)?).sample == "Example queue delayed"
+}
+
+test "CSV completo de Grafana usa Date, level y source con alias simultáneos" {
+    let input = "Date,Time,Line,tsNs,detected_level,level,service_name,source\n2026-01-01T10:00:00Z,1767261600000,\"{\"\"Message\"\":\"\"Example error 404\"\",\"\"LogLevel\"\":\"\"Error\"\"}\",1767261600000000000,error,ERROR,example-docker,api"
+    let report = analyze(input, csv_query())?
+    assert report.accepted == 1
+    assert report.undated == 0
+    assert (report.rows.get(0)?).service == "api"
+    assert (report.findings.get(0)?).sample == "Example error 404"
+}
+
+test "Plantillas declaradas agrupan identificadores pero conservan códigos de estado" {
+    let raw = r#"{"Message":"Request 1 failed with 404","LogLevel":"Error","State":{"{OriginalFormat}":"Request {Id} failed with {StatusCode}","StatusCode":404}}"#
+    let next = r#"{"Message":"Request 2 failed with 404","LogLevel":"Error","State":{"{OriginalFormat}":"Request {Id} failed with {StatusCode}","StatusCode":404}}"#
+    let other = r#"{"Message":"Request 3 failed with 500","LogLevel":"Error","State":{"{OriginalFormat}":"Request {Id} failed with {StatusCode}","StatusCode":500}}"#
+    let report = analyze("${raw}\n${next}\n${other}", jsonl_query())?
+    assert report.groupCount == 2
+    assert (report.findings.get(0)?).group.count == 2
+    assert (report.findings.get(0)?).sample == "Request 1 failed with 404"
+}

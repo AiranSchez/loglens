@@ -42,7 +42,7 @@ scope.onmessage = async ({ data }: MessageEvent<Command>) => {
     if (data.type !== 'open' && data.type !== 'query') return
     if (format === undefined || data.query.format !== format) throw new Error('Formato de sesión inválido')
     const result = parseResult(session.query(data.query), format)
-    send({ ...ids(data), type: 'result', result })
+    send({ ...ids(data), type: 'result', result, timing: session.timing })
   } catch (error) {
     const memory = error instanceof Error && error.message === 'Memoria WASM inválida'
     send({ ...ids(data), type: 'error', error: memory ? 'memory' : 'abi' })

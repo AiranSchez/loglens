@@ -46,6 +46,7 @@ test('Teclado: abrir texto, filtrar, descargar dos oráculos y restaurar', async
   })
   await expect(page.getByRole('status')).toHaveText('Texto plano: 6 coincidencias · 0 descartes.')
   expect(await download(page)).toBe(await readFile(new URL('./fixtures/reference-full.md', import.meta.url), 'utf8'))
+  await page.getByText('Filtros de búsqueda', {exact:true}).click()
   await page.getByLabel('Nivel', { exact: true }).selectOption('ERROR')
   await page.getByLabel('Servicio', { exact: true }).selectOption('api')
   await expect(page.getByRole('button', { name: 'Descargar Markdown' })).toBeDisabled()
@@ -63,6 +64,7 @@ test('Arrastre CSV, reemplazo por JSONL y limpieza sin conservar el informe ante
   await ready(page)
   await drop(page, [{ name: referenceNames.csv, contents: reference.csv }])
   await expect(page.getByRole('status')).toHaveText('CSV: 6 coincidencias · 0 descartes.')
+  await page.getByText(/Todos los grupos ·/).click()
   await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'Pedido 123' })).toBeVisible()
   await choose(page, { name: 'reemplazo.NDJSON', contents: '{"message":"archivo B"}' })
   await expect(page.getByRole('status')).toHaveText('JSONL: 1 coincidencia · 0 descartes.')
@@ -79,6 +81,7 @@ test('Formatos explícitos, errores recuperables y filtros pendientes', async ({
   await expect(page.getByRole('status')).toContainText('No se reconoce la extensión')
   await page.getByLabel('Formato', { exact: true }).selectOption('csv')
   await expect(page.getByRole('status')).toContainText('6 coincidencias')
+  await page.getByText('Filtros de búsqueda', {exact:true}).click()
   await page.getByLabel('Desde UTC').fill('2026-01-01T10:00:00')
   await page.getByRole('button', { name: 'Aplicar filtros' }).click()
   await expect(page.getByRole('status')).toContainText('Filtros no válidos')
@@ -131,6 +134,7 @@ test('Cancelar una lectura pendiente no deja que sus bytes reemplacen la siguien
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(page.getByRole('status')).toContainText('Análisis cancelado')
   await choose(page, { name: 'nuevo.log', contents: 'INFO archivo nuevo' })
+  await page.getByText(/Todos los grupos ·/).click()
   await expect(page.getByRole('table', { name: /Grupos/ }).getByRole('cell', { name: 'archivo nuevo' })).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('release-synthetic-read')))
   await expect(page.getByRole('cell', { name: 'archivo pendiente' })).toHaveCount(0)
@@ -145,6 +149,7 @@ test('Explorador: códigos distintos, grupo seleccionable, detalle y páginas', 
     'ERROR [api] HTTP error 500',
   ].join('\n')
   await choose(page, { name: 'synthetic.log', contents: logs })
+  await page.getByText(/Todos los grupos ·/).click()
   const groups = page.getByRole('table', { name: /Grupos/ })
   await expect(groups.getByRole('cell', { name: 'HTTP error 404' })).toBeVisible()
   await expect(groups.getByRole('cell', { name: 'HTTP error 500' })).toBeVisible()
@@ -164,6 +169,7 @@ test('Explorador: importar JSON .NET y CSV con Line JSON de Grafana', async ({ p
   await ready(page)
   const line = { Timestamp: '2026-01-01T10:00:00Z', LogLevel: 'Error', Message: 'Error real de ejemplo', Category: 'Example.Api' }
   await choose(page, {name: 'dotnet.jsonl', contents: JSON.stringify(line)})
+  await page.locator('#explorer-panel > summary').click()
   const rows = page.getByRole('table', {name: 'Registros', exact: true})
   await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
   await expect(rows.getByRole('cell', {name: 'Example.Api'})).toBeVisible()
@@ -173,10 +179,139 @@ test('Explorador: importar JSON .NET y CSV con Line JSON de Grafana', async ({ p
   const csv = 'Time,Line\n2026-01-01T10:00:00Z,"' + JSON.stringify(line).replaceAll('"','""') + '"'
   await choose(page, {name: 'grafana.csv', contents: csv})
   await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await page.locator('#explorer-panel > summary').click()
   await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
   const logfmt = 'message=' + JSON.stringify(JSON.stringify(line)) + ' '
   const lokiCsv = 'Time,Line\n2026-01-01T10:00:00Z,"' + logfmt.replaceAll('"','""') + '"'
   await choose(page, {name: 'loki.csv', contents: lokiCsv})
   await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await page.locator('#explorer-panel > summary').click()
   await expect(rows.getByRole('cell', {name: 'Error real de ejemplo'})).toBeVisible()
+})
+
+test('Exportaciones Grafana TXT y CSV: resumen útil y cobertura parcial', async ({ page }) => {
+  await ready(page)
+  const record = { Timestamp: '2026-01-01T10:00:00Z', LogLevel: 'Warning',
+    Message: 'Example queue delayed', Category: 'Example.Worker' }
+  const payload = 'message=' + JSON.stringify(JSON.stringify(record)) + ' '
+  const plain = 'message=' + JSON.stringify('2026-01-01 10:00:01.000 +00:00 info: [EXAMPLE] OK')
+  const txt = '"2 lines shown — 50% of 1h"\nTotal bytes processed: "1 MB"\nCommon labels: {}\n\n\n' +
+    '1767261600000\t2026-01-01T10:00:00Z\t' + payload + '\n' +
+    '1767261601000\t2026-01-01T10:00:01Z\t' + plain
+  await choose(page, {name: 'sample.txt', contents: txt})
+  await expect(page.getByRole('status')).toHaveText('Texto plano: 2 coincidencias · 0 descartes.')
+  const summary = page.locator('.summary')
+  await expect(summary).toContainText('1 advertencia')
+  await expect(page.locator('#incidents')).toContainText('Example queue delayed')
+  await expect(summary).toContainText('50%')
+  await expect(summary).toContainText('2026-01-01 10:00:00 UTC')
+  await expect(summary).not.toContainText('sin nivel reconocido')
+  const csv = 'Date,Time,Line,tsNs,detected_level,level,service_name,source\n' +
+    '2026-01-01T10:00:00Z,1767261600000,"' + payload.replaceAll('"','""') +
+    '",1767261600000000000,warn,WARN,example-docker,worker\n'
+  await choose(page, {name: 'sample.csv', contents: csv})
+  await expect(page.getByRole('status')).toHaveText('CSV: 1 coincidencia · 0 descartes.')
+  await expect(page.locator('#incidents')).toContainText('WARN · worker')
+  await expect(summary).not.toContainText('50%')
+  await expect(await download(page)).toContain('Example queue delayed')
+})
+
+
+test('El resumen no interpreta registros sin nivel como ausencia de errores', async ({ page }) => {
+  await ready(page)
+  await choose(page, {name: 'unknown.log', contents: 'registro sin nivel'})
+  await expect(page.locator('.summary')).toContainText('No se puede determinar si contienen errores')
+})
+
+test('Diagnóstico visual: repeticiones, actividad, incidencias y acceso al detalle', async ({page}) => {
+  await ready(page)
+  await choose(page, {name: 'diagnosis.log', contents: [
+    '2026-01-01T10:00:00Z INFO [api] Inicio',
+    '2026-01-01T10:02:00Z WARN [api] Reintento',
+    '2026-01-01T10:02:01Z WARN [api] Reintento',
+    '2026-01-01T10:04:00Z ERROR [api] Conexión perdida',
+    '2026-01-01T10:05:00Z INFO [api] Inicio',
+  ].join('\n')})
+  await expect(page.getByRole('status')).toContainText('5 coincidencias')
+  await expect(page.locator('.diagnosis-stats dd')).toHaveText(['5', '1', '2', '2'])
+  await expect(page.locator('.summary')).toContainText('2026-01-01 10:00:00 UTC → 2026-01-01 10:05:00 UTC')
+  await expect(page.locator('#incidents')).toContainText('Conexión perdida')
+  await expect(page.locator('#incidents')).toContainText('Reintento')
+  await expect(page.locator('.timeline-plot').first().locator('.timeline-slot')).toHaveCount(6)
+  await expect(page.locator('#explorer-panel')).not.toHaveAttribute('open', '')
+  await page.locator('#analytics > summary').click()
+  await page.locator('#incidents .finding').filter({hasText: 'Reintento'}).getByRole('button', {name: 'Investigar'}).click()
+  await expect(page.getByText('Registros 1–2 de 2')).toBeVisible()
+})
+
+test('V0.3: rutina plegada, warning visible, grupos correlacionados y detalle original', async ({page}) => {
+  await ready(page)
+  const events = Array.from({length: 12}, (_,i) => ({
+    Timestamp: new Date(Date.UTC(2026,0,1,10,i)).toISOString(),
+    LogLevel: 'Information', Category: 'monitor', Message: 'Heartbeat OK',
+    State: {'{OriginalFormat}': 'Heartbeat OK'},
+  }))
+  const rows = [...events,
+    {Timestamp:'2026-01-01T10:12:00Z', LogLevel:'Information', Category:'api', Message:'Work requested',State:{EventName:'work.requested',RequestId:'a'}},
+    {Timestamp:'2026-01-01T10:12:01Z', LogLevel:'Information', Category:'api', Message:'Work completed',State:{EventName:'work.completed',RequestId:'a',Outcome:'completed'}},
+    {Timestamp:'2026-01-01T10:13:00Z', LogLevel:'Warning', Category:'api', Message:'Check connection'},
+  ]
+  await choose(page,{name:'routine.jsonl',contents:rows.map(r=>JSON.stringify(r)).join('\n')})
+  await expect(page.getByRole('status')).toContainText('15 coincidencias')
+  const story=page.locator('#story')
+  await expect(story).toContainText('12 de rutina probable')
+  await expect(story).toContainText('3 registros sin plegar')
+  await expect(story.getByRole('button',{name:'Incidencias (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(story.locator('.event-timeline > .timeline-event')).toHaveCount(1)
+  await expect(story.locator('.timeline-event summary')).toContainText('Check connection')
+  await story.getByRole('button',{name:'Toda la actividad (2)',exact:true}).click()
+  await expect(story).toContainText('Work requested')
+  await expect(story).toContainText('Work completed')
+  await expect(story).toContainText('Check connection')
+  const event = story.locator('.timeline-event').filter({has: page.locator('summary').filter({hasText:'Work requested'})})
+  await expect(event).not.toHaveAttribute('open','')
+  await event.locator('summary').first().click()
+  await expect(event.locator('.timeline-step')).toHaveCount(2)
+  await event.getByRole('button',{name:'Ver original',exact:true}).first().click()
+  await expect(story.locator('.log-detail')).toContainText('Work requested')
+  await expect(page.locator('#explorer-panel')).not.toHaveAttribute('open','')
+  await story.locator('.timeline-raw summary').click()
+  await expect(story.locator('.timeline-raw pre').last()).toContainText('RequestId')
+  await story.getByRole('button',{name:'Cerrar original'}).click()
+  await expect(story.locator('.log-detail')).toHaveCount(0)
+  await expect(event).toHaveAttribute('open','')
+  await event.getByRole('button',{name:'Ver todos los registros correlacionados'}).click()
+  await expect(page.getByText('Registros 1–2 de 2')).toBeVisible()
+  await expect(page.getByRole('table',{name:'Registros',exact:true})).toContainText('Work completed')
+})
+
+test('Métricas de importación: tiempo real, bytes UTF-8 y nueva sesión', async ({page}) => {
+  await ready(page)
+  const panel = page.locator('#import-metrics')
+  await expect(panel).toBeHidden()
+  const contents = '2026-01-01T10:00:00Z INFO Aplicación\n2026-01-01T10:01:00Z WARN 例'
+  await choose(page,{name:'metrics.log',contents})
+  await expect(page.getByRole('status')).toContainText('2 coincidencias')
+  await expect(panel).toBeVisible()
+  await expect(page.locator('#file-size')).toHaveAttribute('data-bytes',String(Buffer.byteLength(contents)))
+  await expect(page.locator('#file-name')).toHaveText('metrics.log')
+  const initial = await page.locator('#engine-time').getAttribute('data-ms')
+  expect(Number(initial)).toBeGreaterThanOrEqual(0)
+  expect(Number.isFinite(Number(initial))).toBe(true)
+  expect([1,2]).toContain(Number(await page.locator('#engine-time').getAttribute('data-executions')))
+  await expect(page.locator('#last-query-time')).toBeHidden()
+  await page.getByText('Filtros de búsqueda',{exact:true}).click()
+  await page.getByLabel('Nivel',{exact:true}).selectOption('WARN')
+  await page.getByRole('button',{name:'Aplicar filtros'}).click()
+  await expect(page.getByRole('status')).toContainText('1 coincidencia')
+  await expect(page.locator('#engine-time')).toHaveAttribute('data-ms',initial!)
+  await expect(page.locator('#last-query-time')).toBeVisible()
+  const next = '{"message":"replacement"}'
+  await choose(page,{name:'new.jsonl',contents:next})
+  await expect(page.getByRole('status')).toContainText('JSONL: 1 coincidencia')
+  await expect(page.locator('#file-size')).toHaveAttribute('data-bytes',String(Buffer.byteLength(next)))
+  await expect(page.locator('#file-name')).toHaveText('new.jsonl')
+  await expect(page.locator('#last-query-time')).toBeHidden()
+  await page.getByRole('button',{name:'Limpiar',exact:true}).click()
+  await expect(panel).toBeHidden()
 })

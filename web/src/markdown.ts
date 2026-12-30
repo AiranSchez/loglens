@@ -38,6 +38,17 @@ export function markdown(report: Report, query: Query): string {
     `- Avisos: ${report.warningCount}`, `- Coincidencias: ${report.matched}`,
     `- Sin fecha entre las coincidencias: ${report.undated}`, '',
     ...(report.matched === 0 ? ['No hay coincidencias con estos filtros.', ''] : []),
+    '- Repeticiones adicionales: ' + (report.matched - report.groupCount), '',
+    ...(report.routineCount ? [`- Rutina probable (agrupada, no descartada): ${report.routineCount} registros en ${report.routineGroupCount} patrones.`,
+      `- Otros registros: ${report.matched - report.routineCount}.`, ''] : []),
+    '## Hallazgos prioritarios', '',
+    ...(!report.findings.length ? ['No hay errores ni advertencias reconocidos en la selección.' + (report.levels.find(x => x.name === 'UNKNOWN')?.count ? ' Hay registros de nivel desconocido; no se puede descartar que contengan incidencias.' : '')] :
+      report.findings.map(({ group, sample }) =>
+        `- ${group.level} · ${literal(group.service)} · ${group.count} registros: ${literal(sample)}`)), '',
+    ...(report.findingCount > report.findings.length ? [`Se muestran ${report.findings.length} de ${report.findingCount} grupos de incidencias; aplica filtros para acotar el informe.`, ''] : []),
+    ...(report.firstUtc && report.lastUtc ? [`Periodo observado (UTC): ${report.firstUtc} – ${report.lastUtc}.`, ''] : []),
+    ...(report.coverage ? [`Cobertura de la exportación: ${literal(report.coverage)}.`, ''] : []),
+    'Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.', '',
     '## Niveles', '', ...table(['Nivel', 'Coincidencias'], report.levels.map(x => [x.name, x.count])), '',
     '## Servicios', '', ...table(['Servicio', 'Coincidencias'], report.services.map(x => [literal(x.name), x.count])), '',
     `## Grupos · ${report.groups.length} de ${report.groupCount}`, '',
@@ -47,8 +58,8 @@ export function markdown(report: Report, query: Query): string {
         g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—']),
     )), '',
     `## Cronología UTC · intervalos de ${report.bucketMinutes} min`, '',
-    ...(!report.timeline.length ? ['No hay incidencias con fecha.'] : table(
-      ['Inicio UTC', 'Incidencias', 'WARN', 'ERROR', 'FATAL'],
+    ...(!report.timeline.length ? ['No hay registros con fecha.'] : table(
+      ['Inicio UTC', 'Registros', 'WARN', 'ERROR', 'FATAL'],
       report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]),
     )), '',
     ...(report.diagnostics.length ? ['## Ejemplos de avisos y descartes', '', ...table(

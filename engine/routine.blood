@@ -1,0 +1,103 @@
+namespace loglens
+
+@derive(Copy)
+struct RoutePair {
+    starts: u64 = 0
+    ends: u64 = 0
+    startMs: i64 = 0
+    endMs: i64 = 0
+}
+
+fn contains_text(s: str, needle: str) -> bool {
+    let b = std.bytes.of_str(s)
+    std.bytes.find(b, 0, b.len(), needle) < b.len()
+}
+
+fn route_phase(item: GroupItem) -> u8 {
+    if item.signals.endpoint == "" || item.signals.trace == "" { return 0 }
+    let bytes = std.bytes.of_str(item.message)
+    if starts_text(bytes, "Executing endpoint ") { return 1 }
+    if starts_text(bytes, "Executed endpoint ") { return 2 }
+    0
+}
+
+@derive(std.Json)
+struct RouteKey { service: str, endpoint: str, trace: str }
+
+fn pair_key(item: GroupItem) -> str {
+    std.json.encode(RouteKey { service: item.service.clone(), endpoint: item.signals.endpoint.clone(), trace: item.signals.trace.clone() })
+}
+
+fn route_pairs(items: [GroupItem]) -> Map<str, RoutePair> {
+    let pairs = Map.new<str, RoutePair>()
+    for item in items {
+        let phase = route_phase(item)
+        if phase == 0 || item.time is .None { continue }
+        let key = pair_key(item)
+        let pair = pairs.lookup(key) ?? RoutePair {}
+        let ms = std.i64.div_floor(item.time ?? 0, 1000000)
+        if phase == 1 { pair.starts = pair.starts + 1; pair.startMs = ms }
+        else { pair.ends = pair.ends + 1; pair.endMs = ms }
+        pairs.insert(key, pair)
+    }
+    pairs
+}
+
+fn compare_seconds(a: i64, b: i64) -> std.Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+fn routine_review(group: RankedGroup, reason: str, mut report: Report) -> bool {
+    report.routineReviewCount = report.routineReviewCount + 1
+    if report.routineReviews.len() < 20 { report.routineReviews.push(RoutineReview { group: materialize(group), reason: reason.clone() }) }
+    false
+}
+
+fn routine(items: [GroupItem], group: RankedGroup, pairs: Map<str, RoutePair>, mut report: Report) -> bool {
+    if items.len() < 12 || level_order(group.key.level) > 2 { return false }
+    let phase = route_phase(group.key)
+    let lower = std.text.ascii_lower_str(group.key.template)
+    let periodic_marker = contains_text(lower, "heartbeat") || contains_text(lower, "health check") ||
+        contains_text(lower, "healthcheck") || contains_text(lower, "snapshot") || contains_text(lower, "poll")
+    if phase == 0 && !periodic_marker { return false }
+    let times = Vec.new<i64>()
+    let latencies = Vec.new<i64>()
+    let max_latency: u64 = 0
+    for item in items {
+        let .Some(ns) = item.time else { return routine_review(group, "missing_time", mut report) }
+        let text = std.text.ascii_lower_str("${item.message} ${item.signals.outcome}")
+        for word in ["error", "failed", "failure", "timeout", "timed out", "retry", "exception", "rejected", "denied", "unavailable", "disconnect", "aborted", "cancelled", "fatal", "warning", "unhealthy"] {
+            if contains_text(text, word) { return routine_review(group, "failure_signal", mut report) }
+        }
+        if phase != 0 {
+            let .Some(pair) = pairs.lookup(pair_key(item)) else { return routine_review(group, "unpaired", mut report) }
+            if pair.starts != 1 || pair.ends != 1 || pair.endMs < pair.startMs { return routine_review(group, "unpaired", mut report) }
+            let elapsed = pair.endMs - pair.startMs
+            if elapsed > 1000 { return routine_review(group, "slow_pair", mut report) }
+            latencies.push(elapsed)
+            max_latency = std.num.max(max_latency, elapsed.to_u64())
+        } else {
+            if !item.signals.safeState || item.message != group.key.message || item.signals.stableState != group.key.signals.stableState { return routine_review(group, "varying_state", mut report) }
+        }
+        times.push(std.i64.div_floor(ns, 1000000000))
+    }
+    times.sort_by(compare_seconds)
+    let sorted = times.view_of()
+    let span = sorted[sorted.len() - 1] - sorted[0]
+    if span < 300 { return false }
+    let max_gap: i64 = 0
+    for i in 1u64..sorted.len() { max_gap = std.num.max(max_gap, sorted[i] - sorted[i - 1]) }
+    let average = span / (sorted.len() - 1).to_i64()
+    if max_gap > std.num.max(average * 4, 5) { return routine_review(group, "irregular_gap", mut report) }
+    if latencies.len() > 0 {
+        latencies.sort_by(compare_seconds)
+        let median = latencies.view_of()[latencies.len() / 2]
+        if max_latency.to_i64() > std.num.max(median * 4, 250) { return routine_review(group, "slow_pair", mut report) }
+    }
+    report.routineCount = report.routineCount + items.len()
+    report.routineGroupCount = report.routineGroupCount + 1
+    if report.routines.len() < 50 {
+        report.routines.push(RoutineGroup { group: materialize(group), maxGapSeconds: max_gap.to_u64(), maxLatencyMs: max_latency })
+    }
+    true
+}

@@ -20,12 +20,12 @@ fn trim_field(s: str) -> str {
 
 fn known_level(s: str) -> Option<str> {
     match std.text.ascii_upper_str(s) {
-        "TRACE" => .Some("TRACE"),
-        "DEBUG" => .Some("DEBUG"),
+        "TRACE" | "TRCE" => .Some("TRACE"),
+        "DEBUG" | "DBUG" => .Some("DEBUG"),
         "INFO" | "INFORMATION" => .Some("INFO"),
         "WARN" | "WARNING" => .Some("WARN"),
-        "ERROR" | "ERR" => .Some("ERROR"),
-        "FATAL" | "CRITICAL" => .Some("FATAL"),
+        "ERROR" | "ERR" | "FAIL" => .Some("ERROR"),
+        "FATAL" | "CRITICAL" | "CRIT" => .Some("FATAL"),
         "UNKNOWN" => .Some("UNKNOWN"),
         _ => .None,
     }
@@ -44,6 +44,8 @@ struct Fields {
     timestamp: str = ""
     level: str = ""
     service: str = ""
+    pattern: str = ""
+    signals: Signals = Signals {}
 }
 
 fn structured(fields: Fields, line: u64, offset: u64, mut report: Report) -> Option<Event> fails { DomainError } {
@@ -60,7 +62,7 @@ fn structured(fields: Fields, line: u64, offset: u64, mut report: Report) -> Opt
     let time: Option<i64> = if timestamp == "" { .None } else { time_ns(timestamp) }
     if timestamp != "" && time is .None { warn_record(mut report, "BAD_TIME", line, offset) }
     .Some(Event {
-        line, time, message,
+        line, time, message, pattern: fields.pattern.clone(), signals: fields.signals.clone(),
         level: known_level(trim_field(fields.level)) ?? "UNKNOWN",
         service: if service == "" { "(sin servicio)" } else { service },
     })

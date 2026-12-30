@@ -1,0 +1,65 @@
+namespace loglens
+
+struct Signals {
+    correlation: str = ""
+    trace: str = ""
+    endpoint: str = ""
+    eventName: str = ""
+    outcome: str = ""
+    stableState: str = ""
+    safeState: bool = true
+}
+
+fn short_field(doc: std.json.Value, aliases: [str]) -> str {
+    let (value, _) = json_field(doc, aliases)
+    if std.text.len(value) <= 128 { value } else { "" }
+}
+
+fn state_field(doc: std.json.Value, aliases: [str]) -> str {
+    if doc.get_view("State") is .Some(state) {
+        let value = short_field(state, aliases)
+        if value != "" { return value }
+    }
+    short_field(doc, aliases)
+}
+
+fn scope_field(doc: std.json.Value, aliases: [str]) -> str {
+    let value = state_field(doc, aliases)
+    if value != "" { return value }
+    if doc.get_view("Scopes") is .Some(scopes) {
+        for i in 0u64..scopes.len() {
+            if scopes.at_view(i) is .Some(scope) {
+                let value = short_field(scope, aliases)
+                if value != "" { return value }
+            }
+        }
+    }
+    ""
+}
+
+fn correlation_id(doc: std.json.Value) -> str {
+    for key in ["RequestId", "requestId", "request_id", "OperationId", "operationId", "operation_id", "CorrelationId", "correlationId", "correlation_id", "TransactionId", "transactionId", "CommandId", "commandId", "CommGuid", "LoadAttemptId"] {
+        let value = state_field(doc, [key.clone()])
+        if value != "" && value != "00000000-0000-0000-0000-000000000000" {
+            let name = std.text.ascii_lower_str(key)
+            let prefix = if name == "request_id" { "requestid" } else if name == "operation_id" { "operationid" } else if name == "correlation_id" { "correlationid" } else { name }
+            return "${prefix}:${value}"
+        }
+    }
+    let trace = scope_field(doc, ["TraceId", "traceId", "trace_id", "traceID"])
+    if trace != "" { return "trace:${trace}" }
+    ""
+}
+
+fn signals(doc: std.json.Value) -> Signals {
+    let stable = if doc.get_view("State") is .Some(state) { std.json.encode(state) } else { "" }
+    Signals {
+        correlation: correlation_id(doc),
+        trace: scope_field(doc, ["TraceId", "traceId", "trace_id", "traceID"]),
+        endpoint: state_field(doc, ["EndpointName", "endpoint", "route"]),
+        eventName: state_field(doc, ["EventName", "eventName", "event_name", "event"]),
+        outcome: state_field(doc, ["Outcome", "outcome", "Status", "status"]),
+        safeState: stable != "" && std.text.len(stable) <= 512,
+        stableState: if std.text.len(stable) <= 512 { stable } else { "" },
+    }
+}

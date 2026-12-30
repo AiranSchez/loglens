@@ -28,7 +28,8 @@ fn json_event(bytes: [u8], line: u64, offset: u64, mut report: Report) -> Option
     let (timestamp, wrong_time) = json_field(doc, ["timestamp", "time", "ts", "Timestamp", "Time", "Ts", "@t"])
     let (level, wrong_level) = json_field(doc, ["level", "severity", "LogLevel", "Level", "Severity", "@l"])
     let (service, wrong_service) = json_field(doc, ["service", "app", "source", "service_name", "Service", "App", "Source", "Category"])
-    let fields = Fields { message, timestamp, level, service }
+    let pattern = declared_pattern(doc, message)
+    let fields = Fields { message, timestamp, level, service, pattern, signals: signals(doc) }
     let parsed = structured(enrich(move fields), line, offset, mut report)?
     if parsed is .Some(_) {
         for wrong in [wrong_time, wrong_level, wrong_service] {

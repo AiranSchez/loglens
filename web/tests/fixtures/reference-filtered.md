@@ -20,6 +20,17 @@ Formato: Texto plano
 - Coincidencias: 2
 - Sin fecha entre las coincidencias: 0
 
+- Repeticiones adicionales: 0
+
+## Hallazgos prioritarios
+
+- ERROR · api · 1 registros: Pedido 123
+- ERROR · api · 1 registros: Pedido 456
+
+Periodo observado (UTC): 2026-01-01T10:01:05Z – 2026-01-01T10:01:45Z.
+
+Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.
+
 ## Niveles
 
 | Nivel | Coincidencias |
@@ -49,6 +60,6 @@ Formato: Texto plano
 
 ## Cronología UTC · intervalos de 1 min
 
-| Inicio UTC | Incidencias | WARN | ERROR | FATAL |
+| Inicio UTC | Registros | WARN | ERROR | FATAL |
 | --- | --- | --- | --- | --- |
 | 2026-01-01T10:01:00Z | 2 | 0 | 2 | 0 |

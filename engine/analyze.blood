@@ -9,7 +9,7 @@ fn query_model(request: [u8]) -> Query fails { DomainError } {
         fail domain("BAD_QUERY")
     }
     if std.bytes.of_str(q.contains).len() > 256 { fail limit("containsBytes", .None, .None) }
-    if q.page > 10000 { fail domain("BAD_QUERY") }
+    if q.page > 10000 || q.storyPage > 10000 || !(q.storyMode == "all" || q.storyMode == "incidents" || q.storyMode == "auto") { fail domain("BAD_QUERY") }
     if q.level != "" && (known_level(q.level) ?? "") != q.level { fail domain("BAD_QUERY") }
     q
 }
@@ -36,9 +36,11 @@ struct Analysis {
     report: Report
     filter: Filter
     detailLine: u64
+    first: Option<i64> = .None
+    last: Option<i64> = .None
     services: Vec<ServiceCount> = Vec.new()
     items: Vec<GroupItem> = Vec.new()
-    incidents: Vec<Incident> = Vec.new()
+    dated: Vec<TimedLevel> = Vec.new()
 }
 
 fn filter_time(value: str) -> Option<i64> fails { DomainError } {
@@ -86,14 +88,16 @@ fn count_event(mut analysis: Analysis, event: Event, offset: u64, raw: [u8]) -> 
             analysis.report.detailRaw = .Some(std.text.from_utf8_slice(raw[..end]) ?? "")
             analysis.report.detailRawTruncated = end != raw.len()
         }
+        if event.time is .Some(ns) {
+            if analysis.first is .None || ns < (analysis.first ?? std.i64.MAX) { analysis.first = .Some(ns) }
+            if analysis.last is .None || ns > (analysis.last ?? std.i64.MIN) { analysis.last = .Some(ns) }
+        }
         analysis.items.push(GroupItem {
-            level: event.level.clone(), service: event.service.clone(), template: template_for(event.message), message: event.message.clone(),
-            line: event.line, time: event.time,
+            level: event.level.clone(), service: event.service.clone(), template: template_for(if event.pattern == "" { event.message } else { event.pattern }), message: event.message.clone(),
+            line: event.line, time: event.time, signals: event.signals.clone(),
         })
         let order = level_order(event.level)
-        if order >= 3 && order <= 5 {
-            if event.time is .Some(ns) { analysis.incidents.push(Incident { time: ns, order }) }
-        }
+        if event.time is .Some(ns) { analysis.dated.push(TimedLevel { time: ns, order }) }
         analysis.report.matched = analysis.report.matched + 1
         if event.time is .None { analysis.report.undated = analysis.report.undated + 1 }
         for level in mut analysis.report.levels {
@@ -143,13 +147,15 @@ fn analyze(file: [u8], request: [u8]) -> Report fails { DomainError } {
     for entry in analysis.services {
         analysis.report.services.push(Count { name: entry.name.clone(), count: entry.matched })
     }
-    groups(mut analysis.items, mut analysis.report)
+    analysis.report.firstUtc = match analysis.first { .Some(ns) => .Some(utc(ns)), .None => .None }
+    analysis.report.lastUtc = match analysis.last { .Some(ns) => .Some(utc(ns)), .None => .None }
+    groups(mut analysis.items, mut analysis.report, q.storyPage, q.storyMode)
     explore(mut analysis.items, q, mut analysis.report)
     if analysis.report.detail is .None {
         analysis.report.detailRaw = .None
         analysis.report.detailRawTruncated = false
     }
-    add_timeline(mut analysis.incidents, mut analysis.report)
+    add_timeline(mut analysis.dated, mut analysis.report)
     analysis.report
 }
 
@@ -161,7 +167,9 @@ fn read_lines(bytes: [u8], bom: u64, jsonl: bool, mut analysis: Analysis) -> () 
         let end = std.bytes.next_line(bytes, mut cursor)
         let offset = start + bom
         let raw = bytes[start..end]
+        if !jsonl && grafana_metadata(raw, line, mut analysis.report) { line = line + 1; continue }
         let event = if jsonl { json_event(raw, line, offset, mut analysis.report)? }
+            else if grafana_fields(raw) is .Some(fields) { structured(enrich(move fields), line, offset, mut analysis.report)? }
             else { text_event(raw, line, offset)? }
         if event is .Some(e) { count_event(mut analysis, e, offset, raw)? }
         line = line + 1

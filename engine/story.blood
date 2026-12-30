@@ -1,0 +1,105 @@
+namespace loglens
+
+struct StoryRange {
+    start: u64
+    end: u64
+    first: Option<i64>
+    last: Option<i64>
+    line: u64
+    notable: bool
+    peakOrder: u8
+    incident: Option<i64>
+    incidentIndex: u64
+}
+
+fn chronological(a: GroupItem, b: GroupItem) -> std.Ordering {
+    if a.time is .None && b.time is .Some(_) { return .Greater }
+    if b.time is .None && a.time is .Some(_) { return .Less }
+    let order = compare_seconds(a.time ?? 0, b.time ?? 0)
+    if order != .Equal { return order }
+    compare_line(a, b)
+}
+
+fn compare_story_key(a: GroupItem, b: GroupItem) -> std.Ordering {
+    let key = std.bytes.cmp(a.signals.correlation, b.signals.correlation)
+    if key != .Equal { return key }
+    chronological(a, b)
+}
+
+fn compare_story_range(a: StoryRange, b: StoryRange) -> std.Ordering {
+    if a.notable != b.notable { return if a.notable { .Less } else { .Greater } }
+    if a.first is .None && b.first is .Some(_) { return .Greater }
+    if b.first is .None && a.first is .Some(_) { return .Less }
+    let order = compare_seconds(a.first ?? 0, b.first ?? 0)
+    if order != .Equal { return order }
+    if a.line < b.line { .Less } else if a.line > b.line { .Greater } else { .Equal }
+}
+
+fn compare_incident_range(a: StoryRange, b: StoryRange) -> std.Ordering {
+    if (a.peakOrder >= 4) != (b.peakOrder >= 4) { return if a.peakOrder >= 4 { .Less } else { .Greater } }
+    if a.incident is .None && b.incident is .Some(_) { return .Greater }
+    if b.incident is .None && a.incident is .Some(_) { return .Less }
+    let order = compare_seconds(a.incident ?? 0, b.incident ?? 0)
+    if order != .Equal { return order }
+    if a.line < b.line { .Less } else if a.line > b.line { .Greater } else { .Equal }
+}
+
+fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Report) {
+    items.sort_by(compare_story_key)
+    let rows = items.view_of()
+    let ranges = Vec.new<StoryRange>()
+    let start: u64 = 0
+    while start < rows.len() {
+        let end = start + 1
+        if rows[start].signals.correlation != "" {
+            while end < rows.len() && rows[end].signals.correlation == rows[start].signals.correlation { end = end + 1 }
+        }
+        let last = rows[start].time
+        let notable = false
+        let peak: u8 = 0
+        let incident: Option<i64> = .None
+        let incidentIndex = end
+        for i in start..end {
+            let row = rows[i]
+            if row.time is .Some(ns) { last = .Some(ns) }
+            let order = level_order(row.level)
+            let severity: u8 = if order == 6 { 3 } else if order >= 3 { order + 1 } else { order }
+            peak = std.num.max(peak, severity)
+            if order >= 3 && order <= 5 && incidentIndex == end { incidentIndex = i; incident = row.time }
+            if row.signals.eventName != "" || (order >= 3 && order <= 5) { notable = true }
+        }
+        ranges.push(StoryRange { start, end, first: rows[start].time, last, line: rows[start].line, notable, peakOrder: peak, incident, incidentIndex })
+        if peak >= 4 { report.storyIncidentCount = report.storyIncidentCount + 1 }
+        if notable { report.storyNotableCount = report.storyNotableCount + 1 }
+        start = end
+    }
+    report.storyCount = ranges.len()
+    report.storyScope = if mode == "incidents" || (mode == "auto" && report.storyIncidentCount > 0) { "incidents" } else { "all" }
+    report.storyPage = page
+    let visible_count = if report.storyScope == "incidents" {
+        ranges.sort_by(compare_incident_range)
+        report.storyIncidentCount
+    } else {
+        ranges.sort_by(compare_story_range)
+        report.storyCount
+    }
+    let offset = std.num.min(page * 20, visible_count)
+    for range in ranges.view_of()[offset..std.num.min(offset + 20, visible_count)] {
+        let steps = Vec.new<StoryStep>()
+        for i in range.start..range.end {
+            if range.end - range.start > 20 {
+                let middle_incident = range.incidentIndex >= range.start + 10 && range.incidentIndex < range.end - 10
+                let first_end = range.start + (if middle_incident { 9u64 } else { 10u64 })
+                if i >= first_end && i < range.end - 10 && !(middle_incident && i == range.incidentIndex) { continue }
+            }
+            let item = rows[i]
+            steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone() })
+        }
+        report.story.push(StoryEntry {
+            correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, peakLevel: ["TRACE", "DEBUG", "INFO", "UNKNOWN", "WARN", "ERROR", "FATAL"][range.peakOrder.to_u64()].clone(), incidentUtc: match range.incident { .Some(ns) => .Some(utc(ns)), .None => .None }, count: range.end - range.start,
+            firstUtc: match range.first { .Some(ns) => .Some(utc(ns)), .None => .None },
+            lastUtc: match range.last { .Some(ns) => .Some(utc(ns)), .None => .None },
+            steps,
+        })
+    }
+}

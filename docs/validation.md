@@ -2,6 +2,45 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.3.3 · 30 de diciembre de 2026
+
+- Tiempo de ejecución acumulado de llamadas al motor WASM, incluido el reintento ABI por búfer, y tamaño exacto del fichero visibles al importar. Se preserva la medida inicial al consultar y se muestra la última consulta por separado.
+- 79 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño). El test ABI confirma las dos ejecuciones en un reintento y el test de flujo verifica bytes UTF-8, persistencia al filtrar y reinicio al reemplazar o limpiar.
+- Tres ficheros reales de diferentes tamaños comprobados localmente, sin versionar datos ni enviar información a servidores. La medición depende del equipo, navegador y carga; no es un benchmark universal.
+
+## V0.3.2 · 30 de diciembre de 2026
+
+- Vista de incidencias automática cuando hay WARN/ERROR/FATAL. Agrupa por identificador, ordena por primera incidencia, conserva la primera incidencia aun en correlaciones de más de 20 registros y permite recuperar la vista completa mediante un selector.
+- Resumen compacto de los tipos de incidencias más frecuentes. Diferencia los registros operativos repetidos de los patrones periódicos plegados.
+- 43/43 pruebas Blood en VM y nativo, check y lint sin hallazgos; 76 pruebas de navegador superadas (2 benchmarks omitidos por diseño), compilación correcta. Prueba local con un fichero real adicional: la vista de incidencias coincide con los warnings reconocidos; cambio a actividad completa, detalle original y ancho móvil comprobados. Sin datos reales versionados.
+
+## V0.3.1 · 30 de diciembre de 2026
+
+- Cronología visual compacta por día y hora UTC, con duración observada, gravedad máxima y número de registros. Los pasos y originales se despliegan bajo petición en el propio evento; el explorador puede filtrar por el identificador correlacionado completo.
+- 41/41 pruebas de Blood en VM y nativo, check y lint correctos, build de producción y 76 pruebas de navegador superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño).
+- Verificación de TXT y CSV del usuario: mismos recuentos de rutina y eventos; apertura del original en línea y navegación del grupo correlacionado comprobadas. QA visual con ejemplos sintéticos a 360 y 1280 px; sin datos reales versionados.
+
+## V0.3.0 · 30 de diciembre de 2026
+
+- Detección conservadora de rutinas por cadencia, contenido estable y pares de inicio/fin correlacionados. Se señalan patrones con intervalos irregulares, cambios, ausencia de pareja o latencias fuera del margen sin eliminar sus registros.
+- Cronología paginada de eventos no rutinarios, con señales explícitas priorizadas, correlación por identificadores estructurados y detalle de registros originales. No se infieren causas ni operaciones únicas.
+- 40/40 pruebas del motor Blood en VM y nativo; check y lint sin hallazgos. 76 tests Playwright superados en Chromium, Firefox y WebKit, dos benchmarks omitidos intencionalmente. Build correcto.
+- Se verificaron de nuevo los dos formatos reales del usuario localmente; ambos coincidieron en recuentos, rutina probable y grupos destacados. El render se comprobó con ejemplos sintéticos y a 360 px. No se versionó ningún dato real ni se publicó la app.
+
+## V0.2.2 · 30 de diciembre de 2026
+
+- Diagnóstico visual: recuentos de registros, errores, advertencias y repeticiones adicionales basadas en grupos; periodo UTC, incidencias ordenadas por gravedad y frecuencia, hasta 50 grupos por nivel con total explícito.
+- Cronología de todos los registros fechados con gráfica independiente de incidencias, intervalos de mayor concentración y tabla exacta. El detalle bruto y las tablas secundarias permanecen plegados inicialmente.
+- 36/36 pruebas Blood VM y nativo, check y lint sin hallazgos; TypeScript y build correctos. 73 pruebas Playwright pasaron en Chromium, Firefox y WebKit; 2 benchmarks omitidos intencionalmente. Comprobado el layout a 360 y 1280 px.
+- TXT y CSV reales comprobados localmente sin incorporar datos al repositorio; los recuentos globales, niveles, agrupaciones y rango temporal coincidieron. Sin dependencias nuevas ni publicación.
+
+## V0.2.1 · 30 de diciembre de 2026
+
+- Soporte para exportaciones TXT tabuladas y CSV completos de Grafana, incluyendo metadatos de cobertura, payloads JSON escapados y líneas de consola. Se usan alias de CSV por prioridad en el perfil Grafana en lugar de rechazarlos indiscriminadamente.
+- Los resúmenes destacan errores y avisos con ejemplos, primera/última aparición, cobertura, actividad dominante y registros sin nivel. Las plantillas declaradas se usan con discriminadores de error y contexto; los registros no estructurados conservan códigos exactos.
+- 34/34 pruebas de Blood en VM y nativo, check y lint correctos. 70 pruebas de Playwright superadas en Chromium, Firefox y WebKit, 2 benchmarks omitidos por diseño, 0 fallos; build correcto. Benchmark sintético de 8 MiB: 188 ms apertura y 58 ms consulta en Chromium.
+- Dos exportaciones aportadas por el usuario se probaron exclusivamente en su navegador local, sin copiar datos al repositorio ni generar fixtures a partir de ellas. Las pruebas versionadas son artificiales. Sin despliegue.
+
 ## V0.2 · 30 de diciembre de 2026
 
 - Explorador de registros paginado (20 por página), selección de grupo y detalle del mensaje/registro original bajo petición. El registro crudo se acota a 32 KiB con indicador de truncamiento. Los datos se procesan íntegramente en Blood y no salen del navegador.

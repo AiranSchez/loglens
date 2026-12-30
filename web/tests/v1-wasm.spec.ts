@@ -30,6 +30,7 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
       ],
       services: [{ name: 'api', count: 3 }, { name: 'cola', count: 2 }, { name: '(sin servicio)', count: 1 }],
       timeline: [
+        { startUtc: '2026-01-01T10:00:00Z', count: 1, warn: 0, error: 0, fatal: 0 },
         { startUtc: '2026-01-01T10:01:00Z', count: 2, warn: 0, error: 2, fatal: 0 },
         { startUtc: '2026-01-01T10:02:00Z', count: 1, warn: 1, error: 0, fatal: 0 },
       ],
@@ -44,6 +45,8 @@ test('Motor completo: paridad entre CSV, JSONL y texto y oráculo de consultas',
     const normalized = {
       ...report, format: null, groups: groups.map(g => ({ ...g, sampleLine: Number(g.sampleLine) - lineOffset })),
       rows: (report.rows as Record<string, unknown>[]).map(row => ({ ...row, line: Number(row.line) - lineOffset })),
+      story: (report.story as {steps: {row: Record<string, unknown>}[]}[]).map(entry => ({...entry, steps: entry.steps.map(step => ({...step, row: {...step.row, line: Number(step.row.line) - lineOffset}}))})),
+      findings: (report.findings as {group: Record<string, unknown>; sample: string}[]).map(f => ({...f, group: {...f.group, sampleLine: Number(f.group.sampleLine) - lineOffset}})),
     }
     if (previous !== undefined) expect(normalized).toEqual(previous)
     previous = normalized

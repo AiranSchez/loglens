@@ -1,7 +1,7 @@
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
-  type Query, type Reply, type Report } from './protocol'
+  type Query, type Reply, type Report, type StoryMode, type EngineTiming } from './protocol'
 import { renderReport } from './render'
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -13,7 +13,7 @@ const format = byId<HTMLSelectElement>('format')
 const status = byId('status')
 const drop = byId('drop')
 const theme = byId<HTMLButtonElement>('theme')
-const filtersPanel = byId('filters-panel')
+const filtersPanel = byId<HTMLDetailsElement>('filters-panel')
 const filters = byId<HTMLFormElement>('filters')
 const level = byId<HTMLSelectElement>('level')
 const service = byId<HTMLSelectElement>('service')
@@ -29,6 +29,12 @@ const download = byId<HTMLButtonElement>('download')
 const results = byId('results')
 const view = byId('report')
 const previousResult = byId('previous-result')
+const metrics = byId('import-metrics')
+const engineTime = byId('engine-time')
+const engineCalls = byId('engine-calls')
+const fileSize = byId('file-size')
+const fileName = byId('file-name')
+const lastQueryTime = byId('last-query-time')
 
 interface Session {
   worker: Worker
@@ -40,6 +46,7 @@ interface Session {
   pending?: number
   query?: Query
   timer: number
+  firstTiming?: EngineTiming
 }
 
 const levelName = (name: string) => name === 'UNKNOWN' ? 'Desconocido' : name
@@ -54,8 +61,13 @@ let failed = false
 let downloadError = false
 let waitingFormat = false
 let groupLine = 0
+let groupByCorrelation = false
+let storyDetail = false
+let restoreStoryFocus = 0
 let page = 0
 let detailLine = 0
+let storyPage = 0
+let storyMode: StoryMode = "auto"
 let downloadURL: string | undefined
 
 function announce(message: string, error = false): void {
@@ -74,7 +86,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, page, detailLine,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, page, detailLine, storyPage, storyMode,
   }
 }
 
@@ -130,17 +142,53 @@ function discard(keepAlive = false): void {
 }
 
 function clearReport(): void {
+  metrics.hidden = true
+  lastQueryTime.hidden = true
+  engineTime.textContent = fileSize.textContent = fileName.textContent = engineCalls.textContent = lastQueryTime.textContent = ""
+  delete engineTime.dataset.ms
+  delete engineTime.dataset.executions
+  delete fileSize.dataset.bytes
   report = undefined
   applied = undefined
   failed = false
   downloadError = false
   filters.reset()
-  groupLine = page = detailLine = 0
+  groupLine = page = detailLine = storyPage = 0
+  storyMode = "auto"
+  groupByCorrelation = storyDetail = false
+  restoreStoryFocus = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
+  filtersPanel.open = false
   results.hidden = true
   view.replaceChildren()
   releaseDownload()
+}
+
+const metricNumber = new Intl.NumberFormat("es-ES", {maximumFractionDigits: 2})
+const timeLabel = (ms: number) => ms < 1 ? "< 1 ms" : metricNumber.format(ms) + " ms"
+function sizeLabel(bytes: number): string {
+  if (bytes < 1024) return bytes + " B"
+  if (bytes < 1024 * 1024) return metricNumber.format(bytes / 1024) + " KiB"
+  return metricNumber.format(bytes / (1024 * 1024)) + " MiB"
+}
+
+function showMetrics(current: Session, timing: EngineTiming, first: boolean): void {
+  if (!source || !Number.isFinite(timing.engineMs) || timing.engineMs < 0 || ![1, 2].includes(timing.executions)) return
+  current.firstTiming ??= timing
+  const initial = current.firstTiming
+  engineTime.textContent = timeLabel(initial.engineMs)
+  engineTime.dataset.ms = String(initial.engineMs)
+  engineTime.dataset.executions = String(initial.executions)
+  engineCalls.textContent = initial.executions === 1 ? "1 ejecución de Blood" : initial.executions + " ejecuciones (ajuste del búfer de salida)"
+  fileSize.textContent = sizeLabel(source.size)
+  fileSize.dataset.bytes = String(source.size)
+  fileSize.title = source.size.toLocaleString("es-ES") + " bytes"
+  fileName.textContent = source.name
+  fileName.title = source.name
+  lastQueryTime.hidden = first
+  lastQueryTime.textContent = first ? "" : "Última consulta: " + timeLabel(timing.engineMs)
+  metrics.hidden = false
 }
 
 function fatal(message: string): void {
@@ -193,25 +241,46 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
     failed = !dataResult.ok
     downloadError = false
     if (dataResult.ok) {
+      const firstResult = !report
+      const storyChanged = report?.storyPage !== dataResult.storyPage || report?.storyScope !== dataResult.storyScope
       report = dataResult
       applied = current.query
       selectOptions(service, report.services.map(item => item.name), name => name)
       filtersPanel.hidden = false
       results.hidden = false
+      showMetrics(current, data.timing, firstResult)
       groupLine = report.groupLine
+      groupByCorrelation = report.groupByCorrelation
       page = report.page
+      storyPage = report.storyPage
       detailLine = report.detail?.line ?? 0
-      renderReport(view, report, selection => {
+      renderReport(view, report, storyDetail, selection => {
         if (busy() || filtersChanged() || !session?.opened) return
-        if (selection.group !== undefined) { groupLine = selection.group; page = 0; detailLine = 0 }
-        if (selection.page !== undefined) { page = selection.page; detailLine = 0 }
-        if (selection.detail !== undefined) detailLine = selection.detail
+        if (selection.group !== undefined) { groupLine = selection.group; groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
+        if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
+        if (selection.page !== undefined) { page = selection.page; detailLine = 0; storyDetail = false }
+        if (selection.detail !== undefined) { detailLine = selection.detail; storyDetail = false }
+        if (selection.storyDetail !== undefined) {
+          restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
+          storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByCorrelation = false
+        }
+        if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
+        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
         send(session, queryFor(session.opened))
       })
-      if (current.query.groupLine || current.query.page || current.query.detailLine) {
+      if (storyDetail && report.detail) {
+        const panel = view.querySelector<HTMLElement>("#story .log-detail")
+        panel?.scrollIntoView({block:"nearest"}); panel?.focus({preventScroll:true})
+      } else if (restoreStoryFocus) {
+        view.querySelector<HTMLButtonElement>("[data-story-original=" + JSON.stringify(String(restoreStoryFocus)) + "]")?.focus({preventScroll:true})
+        restoreStoryFocus = 0
+      } else if (current.query.groupLine || current.query.page || current.query.detailLine) {
+        byId<HTMLDetailsElement>('explorer-panel').open = true
         const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
         target?.scrollIntoView({ block: 'start' })
       }
+      if (firstResult) results.scrollIntoView({ block: 'start' })
+      else if (storyChanged && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
       announce(`${formatName[report.format]}: ${hits} · ${rejected}.`)
@@ -374,7 +443,10 @@ drop.addEventListener('drop', e => {
 function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
-  groupLine = page = detailLine = 0
+  groupLine = page = detailLine = storyPage = 0
+  storyMode = "auto"
+  groupByCorrelation = storyDetail = false
+  restoreStoryFocus = 0
   const query = queryFor(current.opened)
   if (encoder.encode(query.contains).length > 256) {
     failed = true
