@@ -1,12 +1,13 @@
+import { t, locale } from './i18n'
 import {element, disclosure} from './dashboard'
 import type {LogRow, Report, StoryEntry, StoryStep, InvestigationWindow} from './protocol'
 
-const fmt = (n: number) => new Intl.NumberFormat('es-ES').format(n)
-const date = (utc: string | null) => utc?.replace('T',' ').replace('Z',' UTC') ?? 'Sin fecha'
-const clock = (utc: string | null) => utc?.slice(11,19) ?? 'Sin hora'
-const day = (utc: string | null) => utc?.slice(0,10) ?? 'Sin fecha'
+const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n)
+const date = (utc: string | null) => utc?.replace('T',' ').replace('Z',' UTC') ?? t("Sin fecha", "No date")
+const clock = (utc: string | null) => utc?.slice(11,19) ?? t("Sin hora", "No time")
+const day = (utc: string | null) => utc?.slice(0,10) ?? t("Sin fecha", "No date")
 const headline = (step: StoryStep) => step.eventName ? (step.row.message.split(/\s+EventName\s*[=:]/i)[0].trim() || step.eventName) : step.row.message
-const reviewReason: Record<string,string> = { missing_time:'No hay fechas suficientes', failure_signal:'Señal de fallo en el mensaje', unpaired:'Inicio o fin sin pareja inequívoca', slow_pair:'Tiempo inicio/fin fuera del margen', varying_state:'Contenido cambiante o no verificable', irregular_gap:'Intervalos irregulares' }
+const reviewReason = (): Record<string,string> => ({ missing_time:t("No hay fechas suficientes", "Insufficient timestamps"), failure_signal:t("Señal de fallo en el mensaje", "Failure signal in message"), unpaired:t("Inicio o fin sin pareja inequívoca", "Start or end without an unambiguous pair"), slow_pair:t("Tiempo inicio/fin fuera del margen", "Start/end duration outside threshold"), varying_state:t("Contenido cambiante o no verificable", "Changing or unverifiable content"), irregular_gap:t("Intervalos irregulares", "Irregular intervals") })
 
 interface StoryActions {
   open: (line: number) => HTMLButtonElement
@@ -29,9 +30,9 @@ function duration(entry: StoryEntry): string {
   const ms = Date.parse(entry.lastUtc) - Date.parse(entry.firstUtc)
   if (ms <= 0) return '< 1 ms'
   if (ms < 1000) return fmt(ms) + ' ms'
-  if (ms < 60000) return (ms/1000).toLocaleString('es-ES',{maximumFractionDigits:2}) + ' s'
+  if (ms < 60000) return (ms/1000).toLocaleString(locale(),{maximumFractionDigits:2}) + ' s'
   if (ms < 3600000) return Math.round(ms/60000) + ' min'
-  return (ms/3600000).toLocaleString('es-ES',{maximumFractionDigits:1}) + ' h'
+  return (ms/3600000).toLocaleString(locale(),{maximumFractionDigits:1}) + ' h'
 }
 
 function rawDetail(actions: StoryActions): HTMLElement {
@@ -40,12 +41,12 @@ function rawDetail(actions: StoryActions): HTMLElement {
   panel.tabIndex = -1
   const header = element('div')
   header.className = 'timeline-raw-head'
-  header.append(element('strong','Detalle · línea ' + actions.detail!.line),actions.close())
-  panel.append(header,element('pre',actions.detail!.message + (actions.detail!.truncated ? ' … (recortado)' : '')))
+  header.append(element('strong',t("Detalle · línea ", "Detail · line ") + actions.detail!.line),actions.close())
+  panel.append(header,element('pre',actions.detail!.message + (actions.detail!.truncated ? t(" … (recortado)", " … (truncated)") : '')))
   const raw = element('div')
   raw.append(element('pre',actions.detailRaw ?? '—'))
-  if (actions.detailRawTruncated) raw.append(element('small','Registro original recortado por el límite de 32 KiB.'))
-  panel.append(disclosure('Registro original',raw))
+  if (actions.detailRawTruncated) raw.append(element('small',t("Registro original recortado por el límite de 32 KiB.", "Original record truncated at the 32 KiB limit.")))
+  panel.append(disclosure(t("Registro original", "Original record"),raw))
   return panel
 }
 
@@ -116,7 +117,7 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   const body = element('div')
   body.className = 'timeline-content'
   if (entry.correlation && entry.count > 1) {
-    const caption = element('p','Registros vinculados por el mismo identificador explícito.')
+    const caption = element('p',t("Registros vinculados por el mismo identificador explícito.", "Records linked by the same explicit identifier."))
     caption.className = 'muted'
     body.append(caption)
   }
@@ -124,7 +125,7 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   list.className = 'timeline-steps'
   for (const step of entry.steps) list.append(stepLine(step,actions))
   body.append(list)
-  if (entry.count > entry.steps.length) body.append(element('p','Se muestran hasta 20 registros, conservando la primera incidencia si existe. Abre el grupo completo para ver el resto.'))
+  if (entry.count > entry.steps.length) body.append(element('p',t("Se muestran hasta 20 registros, conservando la primera incidencia si existe. Abre el grupo completo para ver el resto.", "Up to 20 records are shown, preserving the first incident if present. Open the full group for the rest.")))
   if (entry.correlation && entry.count > 1) body.append(actions.correlated(entry.steps[0].row.line))
   if (observedAt) {
     const t = Date.parse(observedAt)
@@ -142,7 +143,7 @@ function stream(entries: StoryEntry[], actions: StoryActions, incidentView = fal
   for (const entry of entries) {
     const currentDay = day(incidentView ? entry.incidentUtc : entry.firstUtc)
     if (currentDay !== previousDay) {
-      const header = element('div',currentDay === 'Sin fecha' ? currentDay : currentDay + ' · UTC')
+      const header = element('div',currentDay === t("Sin fecha", "No date") ? currentDay : currentDay + ' · UTC')
       header.className = 'timeline-date'
       timeline.append(header)
       previousDay = currentDay
@@ -156,20 +157,20 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
   const section = element('section')
   section.id = 'story'
   section.className = 'table-panel narrative'
-  section.append(element('h3','Qué ha pasado'))
+  section.append(element('h3',t("Qué ha pasado", "What happened")))
   const remainder = report.matched - report.routineCount
   const pct = report.matched ? 100 * report.routineCount / report.matched : 0
   const stats = element('div')
   stats.className = 'noise-stats'
-  stats.append(element('strong',fmt(remainder) + ' registros sin plegar'),element('strong',fmt(report.routineCount) + ' de rutina probable'))
+  stats.append(element('strong',fmt(remainder) + t(" registros sin plegar", " unfolded records")),element('strong',fmt(report.routineCount) + t(" de rutina probable", " probable routine records")))
   const meter = element('div')
   meter.className = 'noise-meter'
   meter.setAttribute('role','img')
-  meter.setAttribute('aria-label',pct.toFixed(1) + '% de rutina probable')
+  meter.setAttribute('aria-label',pct.toFixed(1) + t("% de rutina probable", "% probable routine"))
   const routine = element('span')
   routine.style.width = pct + '%'
   meter.append(routine)
-  const explanation = element('p',pct.toFixed(1) + '% agrupado · Los originales siguen disponibles.')
+  const explanation = element('p',pct.toFixed(1) + t("% agrupado · Los originales siguen disponibles.", "% grouped · Original records remain available."))
   explanation.className = 'muted'
   section.append(stats)
   if (report.routineCount) section.append(meter,explanation)
@@ -178,40 +179,40 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
     for (const item of report.routineReviews) {
       const row = element('article')
       row.className = 'finding'
-      row.append(element('strong',reviewReason[item.reason]), element('p', item.group.template), actions.group(item.group.sampleLine))
+      row.append(element('strong',reviewReason()[item.reason]), element('p', item.group.template), actions.group(item.group.sampleLine))
       review.append(row)
     }
-    section.append(disclosure('Patrones que requieren revisión · ' + report.routineReviewCount, review, true))
+    section.append(disclosure(t("Patrones que requieren revisión · ", "Patterns to review · ") + report.routineReviewCount, review, true))
   }
   if (report.durationReviewCount) {
     const list = element('div')
     for (const review of report.durationReviews) {
       const row = element('article'); row.className = 'finding'
-      row.append(element('strong',fmt(review.durationMs) + ' ms · mediana ' + fmt(review.medianMs) + ' ms (' + review.comparable + ' grupos comparables)'),element('p',review.row.message),actions.correlated(review.row.line))
+      row.append(element('strong',fmt(review.durationMs) + t(" ms · mediana ", " ms · median ") + fmt(review.medianMs) + ' ms (' + review.comparable + t(" grupos comparables)", " comparable groups)")),element('p',review.row.message),actions.correlated(review.row.line))
       list.append(row)
     }
-    const note = element('p','Duración observada entre el primer y último log del grupo, no tiempo de ejecución garantizado. Umbral: 3× la mediana y al menos 1 s adicional.')
+    const note = element('p',t("Duración observada entre el primer y último log del grupo, no tiempo de ejecución garantizado. Umbral: 3× la mediana y al menos 1 s adicional.", "Observed time between the first and last log of the group, not necessarily execution time. Threshold: 3× the median and at least 1 s longer."))
     note.className = 'muted'; list.prepend(note)
-    section.append(disclosure('Duraciones atípicas · ' + report.durationReviewCount + ' grupos',list))
+    section.append(disclosure(t("Duraciones atípicas · ", "Unusual durations · ") + report.durationReviewCount + t(" grupos", " groups"),list))
   }
   const incidentView = report.storyScope === 'incidents'
   if (report.storyCount) {
     const title = element('div')
     title.className = 'timeline-title'
-    title.append(element('h4','Cronología de eventos'),element('span','UTC'))
+    title.append(element('h4',t("Cronología de eventos", "Event timeline")),element('span','UTC'))
     const tabs = element('div')
     tabs.className = 'story-scope'
     tabs.setAttribute('role','group')
-    tabs.setAttribute('aria-label','Vista de la cronología')
-    tabs.append(actions.scope('Incidencias (' + fmt(report.storyIncidentCount) + ')','incidents',incidentView),
-      actions.scope('Toda la actividad (' + fmt(report.storyCount) + ')','all',!incidentView))
+    tabs.setAttribute('aria-label',t("Vista de la cronología", "Timeline view"))
+    tabs.append(actions.scope(t("Incidencias (", "Incidents (") + fmt(report.storyIncidentCount) + ')','incidents',incidentView),
+      actions.scope(t("Toda la actividad (", "All activity (") + fmt(report.storyCount) + ')','all',!incidentView))
     section.append(title,tabs)
     const visibleCount = incidentView ? report.storyIncidentCount : report.storyCount
     if (incidentView) {
       if (report.findings.length) {
         const overview = element('div')
         overview.className = 'incident-overview'
-        overview.append(element('h4','Qué se repite en las incidencias'))
+        overview.append(element('h4',t("Qué se repite en las incidencias", "Recurring incidents")))
         const types = element('ul')
         const sorted = [...report.findings].sort((a,b) => b.group.count - a.group.count)
         for (const finding of sorted.slice(0,3)) {
@@ -223,20 +224,20 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
           types.append(item)
         }
         overview.append(types)
-        if (report.findingCount > 3) overview.append(element('small','Más tipos disponibles en las estadísticas.'))
+        if (report.findingCount > 3) overview.append(element('small',t("Más tipos disponibles en las estadísticas.", "More types in the statistics.")))
         section.append(overview)
       }
       if (visibleCount) {
-        const hint = element('p','Solo grupos con errores, críticos o advertencias. Cada fila conserva los logs vinculados.')
+        const hint = element('p',t("Solo grupos con errores, críticos o advertencias. Cada fila conserva los logs vinculados.", "Only groups with errors, critical records or warnings. Linked records are preserved in each row."))
         hint.className = 'muted'
         section.append(hint,stream(report.story,actions,true))
-      } else section.append(element('p','No hay errores ni advertencias reconocidos en esta selección.'))
+      } else section.append(element('p',t("No hay errores ni advertencias reconocidos en esta selección.", "No recognized errors or warnings in this selection.")))
     } else {
       const marked = report.story.filter(e => e.notable)
       const other = report.story.filter(e => !e.notable)
       section.append(stream(marked,actions))
       if (other.length) {
-        const unclassified = disclosure('Otras actividades · ' + fmt(report.storyCount - report.storyNotableCount) + ' grupos',stream(other,actions),actions.otherOpen || !marked.length || other.some(e=>e.steps.some(s=>s.row.line === actions.detail?.line)))
+        const unclassified = disclosure(t("Otras actividades · ", "Other activity · ") + fmt(report.storyCount - report.storyNotableCount) + t(" grupos", " groups"),stream(other,actions),actions.otherOpen || !marked.length || other.some(e=>e.steps.some(s=>s.row.line === actions.detail?.line)))
         unclassified.id = 'other-events'
         section.append(unclassified)
       }
@@ -244,22 +245,22 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
     if (visibleCount > 20) {
       const controls = element('div')
       controls.className = 'actions timeline-pages'
-      controls.append(element('span','Grupos ' + (report.storyPage * 20 + 1) + '–' + Math.min(report.storyPage * 20 + 20, visibleCount) + ' de ' + visibleCount),
-        actions.page('Volver una página de eventos',report.storyPage - 1,report.storyPage === 0),actions.page('Más eventos',report.storyPage + 1,(report.storyPage + 1) * 20 >= visibleCount))
+      controls.append(element('span',t("Grupos ", "Groups ") + (report.storyPage * 20 + 1) + '–' + Math.min(report.storyPage * 20 + 20, visibleCount) + t(" de ", " of ") + visibleCount),
+        actions.page(t("Volver una página de eventos", "Previous event page"),report.storyPage - 1,report.storyPage === 0),actions.page(t("Más eventos", "More events"),report.storyPage + 1,(report.storyPage + 1) * 20 >= visibleCount))
       section.append(controls)
     }
-  } else section.append(element('p','No hay más eventos en esta selección.'))
+  } else section.append(element('p',t("No hay más eventos en esta selección.", "No more events in this selection.")))
   if (report.routineGroupCount) {
     const list = element('div')
     for (const {group: g, maxGapSeconds, maxLatencyMs} of report.routines) {
       const row = element('article')
       row.className = 'finding'
-      row.append(element('strong',fmt(g.count) + ' registros · ' + g.service),
-        element('p',g.template),element('small','Máximo intervalo: ' + maxGapSeconds + ' s' + (maxLatencyMs ? ' · tiempo inicio/fin máx. ' + maxLatencyMs + ' ms' : '')),actions.group(g.sampleLine))
+      row.append(element('strong',fmt(g.count) + t(" registros · ", " records · ") + g.service),
+        element('p',g.template),element('small',t("Máximo intervalo: ", "Maximum interval: ") + maxGapSeconds + ' s' + (maxLatencyMs ? t(" · tiempo inicio/fin máx. ", " · max start/end time ") + maxLatencyMs + ' ms' : '')),actions.group(g.sampleLine))
       list.append(row)
     }
-    if (report.routineGroupCount > report.routines.length) list.append(element('p','Mostrando ' + report.routines.length + ' de ' + report.routineGroupCount + ' patrones.'))
-    section.append(disclosure('Actividad periódica agrupada · ' + fmt(report.routineCount) + ' registros',list))
+    if (report.routineGroupCount > report.routines.length) list.append(element('p',t("Mostrando ", "Showing ") + report.routines.length + t(" de ", " of ") + report.routineGroupCount + t(" patrones.", " patterns.")))
+    section.append(disclosure(t("Actividad periódica agrupada · ", "Grouped periodic activity · ") + fmt(report.routineCount) + t(" registros", " records"),list))
   }
   return section
 }

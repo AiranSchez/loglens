@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.5.0 · 30 de diciembre de 2026
+
+- Rediseño de portada y área de diagnóstico, importación compacta, acceso directo a cronología, gráficas, estadísticas y originales. Interfaz y exportación Markdown ES/EN; cambio de idioma sin releer el archivo ni ejecutar el motor.
+- Demo local y explícitamente ficticia: 58 registros JSONL, 48 registros rutinarios plegados (82,8 %), 2 WARN y 1 ERROR en una operación con recuperación; ninguna información de producción en los ejemplos.
+- Validación visual de la portada y el informe a 320, 375, 414, 768 y 1280 px, sin desbordamiento horizontal, claro y oscuro. CSV real de 1.000 registros: mismos 11 WARN, 764 repeticiones, intervalo seleccionado de 93 registros y restauración al total, también en inglés.
+- Blood sin cambios de código: 48/48 pruebas VM y nativo, check y lint correctos. Build de producción correcto; 91 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 omitidas por diseño), incluida demo local sin red e informes bilingües.
+
 ## V0.4.1 · 30 de diciembre de 2026
 
 - TanStack Charts 1.7.2, sin framework añadido. Dos gráficas SVG con el mismo eje UTC, barras apiladas, escala de incidencias independiente, zoom sincronizado, tooltips y selección de intervalos. Tabla exacta navegable por teclado.

@@ -1,14 +1,15 @@
+import { t } from './i18n'
 import type { Query, Report } from './protocol'
 
 export const formatName = { csv: 'CSV', jsonl: 'JSONL', text: 'Texto plano' }
-export const diagnosisName: Record<string, string> = {
-  BAD_WIDTH: 'Anchura CSV distinta de la cabecera',
-  EMPTY_MESSAGE: 'Mensaje vacío o no textual',
-  BAD_JSON: 'JSON inválido o demasiado anidado',
-  BAD_JSON_OBJECT: 'Se esperaba un objeto JSON',
-  BAD_TIME: 'Fecha no válida',
-  BAD_FIELD_TYPE: 'Campo opcional no textual',
-}
+export const diagnosisName = (): Record<string, string> => ({
+  BAD_WIDTH: t("Anchura CSV distinta de la cabecera", "CSV row width differs from header"),
+  EMPTY_MESSAGE: t("Mensaje vacío o no textual", "Empty or non-text message"),
+  BAD_JSON: t("JSON inválido o demasiado anidado", "Invalid or excessively nested JSON"),
+  BAD_JSON_OBJECT: t("Se esperaba un objeto JSON", "Expected a JSON object"),
+  BAD_TIME: t("Fecha no válida", "Invalid date"),
+  BAD_FIELD_TYPE: t("Campo opcional no textual", "Non-text optional field"),
+})
 
 // Los datos externos no pueden emitir sintaxis Markdown ni activar autovínculos.
 function literal(value: string): string {
@@ -24,47 +25,47 @@ const table = (headers: string[], rows: (string | number)[][]): string[] => [
 
 export function markdown(report: Report, query: Query): string {
   const filters = [
-    ['Nivel', query.level], ['Servicio', query.service], ['Contiene', query.contains],
-    ['Desde UTC (incluido)', query.fromUtc], ['Hasta UTC (excluido)', query.toUtc],
+    [t("Nivel", "Level"), query.level], [t("Servicio", "Service"), query.service], [t("Contiene", "Contains"), query.contains],
+    [t("Desde UTC (incluido)", "From UTC (inclusive)"), query.fromUtc], [t("Hasta UTC (excluido)", "To UTC (exclusive)"), query.toUtc],
   ]
   return [
-    '# LogLens · Informe', '',
-    'Las plantillas y los filtros pueden contener texto sensible. Revisa el informe antes de compartirlo.', '',
-    `Formato: ${formatName[report.format]}`, '',
-    '## Filtros aplicados', '',
+    t("# LogLens · Informe", "# LogLens · Report"), '',
+    t("Las plantillas y los filtros pueden contener texto sensible. Revisa el informe antes de compartirlo.", "Templates and filters may contain sensitive text. Review the report before sharing."), '',
+    `${t("Formato", "Format")}: ${report.format === "text" ? t("Texto plano", "Plain text") : formatName[report.format]}`, '',
+    t("## Filtros aplicados", "## Applied filters"), '',
     ...filters.map(([label, value]) => `- ${label}: ${value === '' ? '—' : literal(value)}`), '',
-    '## Resumen', '',
-    `- Aceptados: ${report.accepted}`, `- Descartados: ${report.rejected}`,
-    `- Avisos: ${report.warningCount}`, `- Coincidencias: ${report.matched}`,
-    `- Sin fecha entre las coincidencias: ${report.undated}`, '',
-    ...(report.matched === 0 ? ['No hay coincidencias con estos filtros.', ''] : []),
-    '- Repeticiones adicionales: ' + (report.matched - report.groupCount), '',
-    ...(report.routineCount ? [`- Rutina probable (agrupada, no descartada): ${report.routineCount} registros en ${report.routineGroupCount} patrones.`,
-      `- Otros registros: ${report.matched - report.routineCount}.`, ''] : []),
-    '## Hallazgos prioritarios', '',
-    ...(!report.findings.length ? ['No hay errores ni advertencias reconocidos en la selección.' + (report.levels.find(x => x.name === 'UNKNOWN')?.count ? ' Hay registros de nivel desconocido; no se puede descartar que contengan incidencias.' : '')] :
+    t("## Resumen", "## Summary"), '',
+    `- ${t("Aceptados", "Accepted")}: ${report.accepted}`, `- ${t("Descartados", "Rejected")}: ${report.rejected}`,
+    `- ${t("Avisos", "Notices")}: ${report.warningCount}`, `- ${t("Coincidencias", "Matches")}: ${report.matched}`,
+    `- ${t("Sin fecha entre las coincidencias", "Undated matches")}: ${report.undated}`, '',
+    ...(report.matched === 0 ? [t("No hay coincidencias con estos filtros.", "No matches for these filters."), ''] : []),
+    t("- Repeticiones adicionales: ", "- Additional repetitions: ") + (report.matched - report.groupCount), '',
+    ...(report.routineCount ? [`- ${t("Rutina probable (agrupada, no descartada)", "Probable routine (grouped, not discarded)")}: ${report.routineCount} ${t("registros en", "records in")} ${report.routineGroupCount} ${t("patrones.", "patterns.")}`,
+      `- ${t("Otros registros", "Other records")}: ${report.matched - report.routineCount}.`, ''] : []),
+    t("## Hallazgos prioritarios", "## Priority findings"), '',
+    ...(!report.findings.length ? [t("No hay errores ni advertencias reconocidos en la selección.", "No recognized errors or warnings in the selection.") + (report.levels.find(x => x.name === 'UNKNOWN')?.count ? t(" Hay registros de nivel desconocido; no se puede descartar que contengan incidencias.", " Some records have an unknown level; incidents cannot be ruled out.") : '')] :
       report.findings.map(({ group, sample }) =>
-        `- ${group.level} · ${literal(group.service)} · ${group.count} registros: ${literal(sample)}`)), '',
-    ...(report.findingCount > report.findings.length ? [`Se muestran ${report.findings.length} de ${report.findingCount} grupos de incidencias; aplica filtros para acotar el informe.`, ''] : []),
-    ...(report.firstUtc && report.lastUtc ? [`Periodo observado (UTC): ${report.firstUtc} – ${report.lastUtc}.`, ''] : []),
-    ...(report.coverage ? [`Cobertura de la exportación: ${literal(report.coverage)}.`, ''] : []),
-    'Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.', '',
-    '## Niveles', '', ...table(['Nivel', 'Coincidencias'], report.levels.map(x => [x.name, x.count])), '',
-    '## Servicios', '', ...table(['Servicio', 'Coincidencias'], report.services.map(x => [literal(x.name), x.count])), '',
-    `## Grupos · ${report.groups.length} de ${report.groupCount}`, '',
-    ...(!report.groups.length ? ['No hay grupos.'] : table(
-      ['Nivel', 'Servicio', 'Plantilla', 'Coincidencias', 'Línea', 'Primera UTC', 'Última UTC'],
-      report.groups.map(g => [g.level, literal(g.service), literal(g.template) + (g.truncated ? ' … (recortada)' : ''),
+        `- ${group.level} · ${literal(group.service)} · ${group.count} ${t("registros", "records")}: ${literal(sample)}`)), '',
+    ...(report.findingCount > report.findings.length ? [`${t("Se muestran", "Showing")} ${report.findings.length} ${t("de", "of")} ${report.findingCount} ${t("grupos de incidencias; aplica filtros para acotar el informe.", "incident groups; apply filters to narrow the report.")}`, ''] : []),
+    ...(report.firstUtc && report.lastUtc ? [`${t("Periodo observado (UTC)", "Observed period (UTC)")}: ${report.firstUtc} – ${report.lastUtc}.`, ''] : []),
+    ...(report.coverage ? [`${t("Cobertura de la exportación", "Export coverage")}: ${literal(report.coverage)}.`, ''] : []),
+    t("Las frecuencias cuentan registros, no operaciones únicas ni causas raíz demostradas.", "Counts represent records, not unique operations or proven root causes."), '',
+    t("## Niveles", "## Levels"), '', ...table([t("Nivel", "Level"), t("Coincidencias", "Matches")], report.levels.map(x => [x.name, x.count])), '',
+    t("## Servicios", "## Services"), '', ...table([t("Servicio", "Service"), t("Coincidencias", "Matches")], report.services.map(x => [literal(x.name), x.count])), '',
+    `## ${t("Grupos", "Groups")} · ${report.groups.length} ${t("de", "of")} ${report.groupCount}`, '',
+    ...(!report.groups.length ? [t("No hay grupos.", "No groups.")] : table(
+      [t("Nivel", "Level"), t("Servicio", "Service"), t("Plantilla", "Template"), t("Coincidencias", "Matches"), t("Línea", "Line"), t("Primera UTC", "First UTC"), t("Última UTC", "Last UTC")],
+      report.groups.map(g => [g.level, literal(g.service), literal(g.template) + (g.truncated ? t(" … (recortada)", " … (truncated)") : ''),
         g.count, g.sampleLine, g.firstUtc ?? '—', g.lastUtc ?? '—']),
     )), '',
-    `## Cronología UTC · intervalos de ${report.bucketMinutes} min`, '',
-    ...(!report.timeline.length ? ['No hay registros con fecha.'] : table(
-      ['Inicio UTC', 'Registros', 'WARN', 'ERROR', 'FATAL'],
-      report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]),
+    `## ${t("Cronología UTC · intervalos de", "UTC timeline · intervals of")} ${report.bucketMinutes} min`, '',
+    ...(!report.timeline.length ? [t("No hay registros con fecha.", "No timestamped records.")] : table(
+      [t("Inicio UTC", "UTC start"), t("Registros", "Records"), 'WARN', 'ERROR', 'FATAL'],
+      report.timeline.map(b => [b.startUtc + (b.clipped ? t(" (borde recortado)", " (clipped edge)") : ''), b.count, b.warn, b.error, b.fatal]),
     )), '',
-    ...(report.diagnostics.length ? ['## Ejemplos de avisos y descartes', '', ...table(
-      ['Diagnóstico', 'Línea', 'Byte'],
-      report.diagnostics.map(d => [diagnosisName[d.code], d.line ?? '—', d.byteOffset ?? '—']),
+    ...(report.diagnostics.length ? [t("## Ejemplos de avisos y descartes", "## Examples of notices and rejected records"), '', ...table(
+      [t("Diagnóstico", "Diagnostic"), t("Línea", "Line"), 'Byte'],
+      report.diagnostics.map(d => [diagnosisName()[d.code], d.line ?? '—', d.byteOffset ?? '—']),
     ), ''] : []),
   ].join('\n')
 }

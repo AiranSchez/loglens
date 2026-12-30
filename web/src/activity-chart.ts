@@ -1,12 +1,13 @@
+import { t, locale } from './i18n'
 import { defineChart, mountChart, rect } from '@tanstack/charts'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { scaleUtc } from '@tanstack/charts/scales/time'
 import { tooltip } from '@tanstack/charts/tooltip'
 import type { Bucket, Report } from './protocol'
 
-const number = new Intl.NumberFormat('es-ES')
-const date = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
-const clock = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+const number = () => new Intl.NumberFormat(locale())
+const date = () => new Intl.DateTimeFormat(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+const clock = () => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 const fullDate = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
 
 type Interval = { bucket: Bucket; start: number; end: number }
@@ -19,7 +20,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
     bucket, start: Date.parse(bucket.startUtc), end: bucket.endUtc ? Date.parse(bucket.endUtc) : Date.parse(bucket.startUtc) + step,
   })).filter(row => Number.isFinite(row.start) && Number.isFinite(row.end) && row.end > row.start)
   if (!intervals.length) {
-    container.textContent = 'No hay intervalos representables en la gráfica.'
+    container.textContent = t("No hay intervalos representables en la gráfica.", "No plottable intervals.")
     return () => {}
   }
   const extent = { start: intervals[0].start, end: intervals.at(-1)!.end }
@@ -29,7 +30,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
   const controls = document.createElement('div')
   controls.className = 'activity-controls'
   controls.setAttribute('role', 'group')
-  controls.setAttribute('aria-label', 'Zoom temporal de las gráficas')
+  controls.setAttribute('aria-label', t("Zoom temporal de las gráficas", "Chart time zoom"))
   const button = (label: string, run: () => void) => {
     const node = document.createElement('button')
     node.type = 'button'
@@ -45,11 +46,11 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
     range = { start, end: start + span }
     update()
   }
-  const previous = button('← Anterior', () => setRange(range.start - duration(), duration()))
-  const closer = button('Acercar +', () => setRange(range.start + duration() / 4, duration() / 2))
-  const farther = button('Alejar −', () => setRange(range.start - duration() / 2, duration() * 2))
-  const next = button('Siguiente →', () => setRange(range.end, duration()))
-  const reset = button('Restablecer zoom', () => setRange(extent.start, fullDuration))
+  const previous = button(t("← Anterior", "← Previous"), () => setRange(range.start - duration(), duration()))
+  const closer = button(t("Acercar +", "Zoom in +"), () => setRange(range.start + duration() / 4, duration() / 2))
+  const farther = button(t("Alejar −", "Zoom out −"), () => setRange(range.start - duration() / 2, duration() * 2))
+  const next = button(t("Siguiente →", "Next →"), () => setRange(range.end, duration()))
+  const reset = button(t("Restablecer zoom", "Reset zoom"), () => setRange(extent.start, fullDuration))
   const period = document.createElement('p')
   period.className = 'activity-range'
   period.setAttribute('aria-live', 'polite')
@@ -59,7 +60,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
     const panel = document.createElement('div')
     panel.className = 'activity-chart'
     const heading = document.createElement('h4')
-    const title = incidents ? 'Errores y advertencias' : 'Todos los registros'
+    const title = incidents ? t("Errores y advertencias", "Errors and warnings") : t("Todos los registros", "All records")
     heading.textContent = title
     const plot = document.createElement('div')
     plot.className = 'activity-plot'
@@ -90,7 +91,7 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
       return {
         definition: defineChart({
           marks: [
-            mark('Actividad', 'var(--activity)', () => 0, normal),
+            mark(t("Actividad", "Activity"), 'var(--activity)', () => 0, normal),
             mark('WARN', 'var(--warn)', normal, warnings),
             mark('ERROR / FATAL', 'var(--error)', warnings, errors),
           ],
@@ -98,23 +99,23 @@ export function mountActivityCharts(container: HTMLElement, report: Report, sele
           scales: {
             x: { scale: scaleUtc().domain([new Date(range.start), new Date(range.end)]),
               viewport: { domain: [new Date(range.start), new Date(range.end)] },
-              axis: { ticks: { values: xTicks, format: (value: Date) => (duration() < 86_400_000 ? clock : date).format(value) } } },
+              axis: { ticks: { values: xTicks, format: (value: Date) => (duration() < 86_400_000 ? clock() : date()).format(value) } } },
             y: { scale: scaleLinear().domain([0, yMax]), grid: true,
               viewport: { domain: [0, yMax] },
-              axis: { ticks: { values: yTicks, format: (value: number) => number.format(value) } } },
+              axis: { ticks: { values: yTicks, format: (value: number) => number().format(value) } } },
           },
           tooltip: {
             use: tooltip, sticky: false, className: 'activity-tooltip',
             format: point => {
               const b = point.datum.bucket
-              return fullDate(point.datum.start) + '\n' + number.format(b.count) + ' registros · ' +
-                number.format(b.warn) + ' WARN · ' + number.format(b.error + b.fatal) + ' ERROR/FATAL'
+              return fullDate(point.datum.start) + '\n' + number().format(b.count) + t(" registros · ", " records · ") +
+                number().format(b.warn) + ' WARN · ' + number().format(b.error + b.fatal) + ' ERROR/FATAL'
             },
           },
           maxFocusDistance: 10,
         }),
         height: incidents ? 166 : 204,
-        ariaLabel: title + ' por intervalo UTC. Flechas para explorar, Intro para investigar.',
+        ariaLabel: title + t(" por intervalo UTC. Flechas para explorar, Intro para investigar.", " per UTC interval. Arrow keys to explore, Enter to investigate."),
         onSelect: (point: { datum: ChartRow } | null) => { if (point) select(point.datum.bucket) },
       }
     }

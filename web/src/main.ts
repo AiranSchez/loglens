@@ -1,3 +1,6 @@
+import { t, locale, currentLanguage, setLanguage } from './i18n'
+import { statusCopy, investigationCopy } from './status-copy'
+import { demoFile } from './demo'
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
@@ -13,6 +16,8 @@ const format = byId<HTMLSelectElement>('format')
 const status = byId('status')
 const drop = byId('drop')
 const theme = byId<HTMLButtonElement>('theme')
+const demo = byId<HTMLButtonElement>('demo')
+const language = byId<HTMLButtonElement>('language')
 const filtersPanel = byId<HTMLDetailsElement>('filters-panel')
 const filters = byId<HTMLFormElement>('filters')
 const level = byId<HTMLSelectElement>('level')
@@ -52,12 +57,13 @@ interface Session {
   firstTiming?: EngineTiming
 }
 
-const levelName = (name: string) => name === 'UNKNOWN' ? 'Desconocido' : name
+const levelName = (name: string) => name === 'UNKNOWN' ? t('Desconocido','Unknown') : name
 const encoder = new TextEncoder()
 const unknownFormat = 'No se reconoce la extensión. Elige el formato para abrir el archivo.'
 let session: Session | undefined
 let lastSession = 0
 let source: File | undefined
+let demoSource: ReturnType<typeof demoFile> | undefined
 let report: Report | undefined
 let applied: Query | undefined
 let failed = false
@@ -75,15 +81,18 @@ let detailLine = 0
 let storyPage = 0
 let storyMode: StoryMode = "auto"
 let downloadURL: string | undefined
+let lastTiming: EngineTiming | undefined
 
+let lastStatus = 'Iniciando motor…'
 function announce(message: string, error = false): void {
-  status.textContent = message
+  lastStatus = message
+  status.textContent = statusCopy(message)
   status.toggleAttribute('data-error', error)
 }
 
 function selectOptions(select: HTMLSelectElement, items: readonly string[], label: (s: string) => string): void {
   const old = select.value
-  select.replaceChildren(new Option('Todos', ''), ...items.map(name => new Option(label(name), name)))
+  select.replaceChildren(new Option(t('Todos','All'), ''), ...items.map(name => new Option(label(name), name)))
   if (items.includes(old)) select.value = old
 }
 selectOptions(level, levels, levelName)
@@ -107,6 +116,10 @@ function filtersChanged(): boolean {
 function updateControls(): void {
   const working = busy()
   file.disabled = !session?.ready
+  demo.disabled = !session?.ready || working
+  byId('picker-caption').textContent = source ? t('Cambiar archivo','Change file') : t('Seleccionar archivo','Choose file')
+  drop.classList.toggle('has-report', Boolean(report))
+  byId('sample-indicator').hidden = !report || !demoSource || source !== demoSource.file
   cancel.hidden = !working
   clear.hidden = !source && !report
   retry.hidden = session !== undefined
@@ -149,6 +162,7 @@ function discard(keepAlive = false): void {
 }
 
 function clearReport(): void {
+  lastTiming = undefined
   metrics.hidden = true
   investigation = undefined
   scrollInvestigation = false
@@ -176,30 +190,51 @@ function clearReport(): void {
   releaseDownload()
 }
 
-const metricNumber = new Intl.NumberFormat("es-ES", {maximumFractionDigits: 2})
-const timeLabel = (ms: number) => ms < 1 ? "< 1 ms" : metricNumber.format(ms) + " ms"
+const metricNumber = () => new Intl.NumberFormat(locale(), {maximumFractionDigits: 2})
+const timeLabel = (ms: number) => ms < 1 ? "< 1 ms" : metricNumber().format(ms) + " ms"
 function sizeLabel(bytes: number): string {
   if (bytes < 1024) return bytes + " B"
-  if (bytes < 1024 * 1024) return metricNumber.format(bytes / 1024) + " KiB"
-  return metricNumber.format(bytes / (1024 * 1024)) + " MiB"
+  if (bytes < 1024 * 1024) return metricNumber().format(bytes / 1024) + " KiB"
+  return metricNumber().format(bytes / (1024 * 1024)) + " MiB"
 }
 
 function showMetrics(current: Session, timing: EngineTiming, first: boolean): void {
   if (!source || !Number.isFinite(timing.engineMs) || timing.engineMs < 0 || ![1, 2].includes(timing.executions)) return
+  lastTiming = timing
   current.firstTiming ??= timing
   const initial = current.firstTiming
   engineTime.textContent = timeLabel(initial.engineMs)
   engineTime.dataset.ms = String(initial.engineMs)
   engineTime.dataset.executions = String(initial.executions)
-  engineCalls.textContent = initial.executions === 1 ? "1 ejecución de Blood" : initial.executions + " ejecuciones (ajuste del búfer de salida)"
+  engineCalls.textContent = initial.executions === 1 ? t("1 ejecución de Blood", "1 Blood execution") : initial.executions + t(" ejecuciones (ajuste del búfer de salida)", " executions (output buffer resize)")
   fileSize.textContent = sizeLabel(source.size)
   fileSize.dataset.bytes = String(source.size)
-  fileSize.title = source.size.toLocaleString("es-ES") + " bytes"
+  fileSize.title = source.size.toLocaleString(locale()) + " bytes"
   fileName.textContent = source.name
   fileName.title = source.name
   lastQueryTime.hidden = first
-  lastQueryTime.textContent = first ? "" : "Última consulta: " + timeLabel(timing.engineMs)
+  lastQueryTime.textContent = first ? "" : t("Última consulta: ", "Last query: ") + timeLabel(timing.engineMs)
   metrics.hidden = false
+}
+
+function renderCurrentReport(): void {
+  if (!report) return
+  renderReport(view, report, storyDetail, selection => {
+    if (busy() || filtersChanged() || !session?.opened) return
+    if (selection.group !== undefined) { groupLine = selection.group; groupByTrace = groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
+    if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByTrace = false; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
+    if (selection.trace !== undefined) { groupLine = selection.trace; groupByTrace = true; groupByCorrelation = false; page = detailLine = 0; storyDetail = false }
+    if (selection.window !== undefined) { investigateWindow(selection.window); return }
+    if (selection.page !== undefined) { page = selection.page; detailLine = 0; storyDetail = false }
+    if (selection.detail !== undefined) { detailLine = selection.detail; storyDetail = false }
+    if (selection.storyDetail !== undefined) {
+      restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
+      storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByTrace = groupByCorrelation = false
+    }
+    if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
+    if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
+    send(session, queryFor(session.opened))
+  })
 }
 
 function fatal(message: string): void {
@@ -266,22 +301,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       page = report.page
       storyPage = report.storyPage
       detailLine = report.detail?.line ?? 0
-      renderReport(view, report, storyDetail, selection => {
-        if (busy() || filtersChanged() || !session?.opened) return
-        if (selection.group !== undefined) { groupLine = selection.group; groupByTrace = groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
-        if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByTrace = false; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
-        if (selection.trace !== undefined) { groupLine = selection.trace; groupByTrace = true; groupByCorrelation = false; page = detailLine = 0; storyDetail = false }
-        if (selection.window !== undefined) { investigateWindow(selection.window); return }
-        if (selection.page !== undefined) { page = selection.page; detailLine = 0; storyDetail = false }
-        if (selection.detail !== undefined) { detailLine = selection.detail; storyDetail = false }
-        if (selection.storyDetail !== undefined) {
-          restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
-          storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByTrace = groupByCorrelation = false
-        }
-        if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
-        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
-        send(session, queryFor(session.opened))
-      })
+      renderCurrentReport()
       if (storyDetail && report.detail) {
         const panel = view.querySelector<HTMLElement>("#story .log-detail")
         panel?.scrollIntoView({block:"nearest"}); panel?.focus({preventScroll:true})
@@ -294,7 +314,7 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
         target?.scrollIntoView({ block: 'start' })
       }
       investigationPanel.hidden = !investigation
-      investigationLabel.textContent = investigation?.label ?? ""
+      investigationLabel.textContent = investigationCopy(investigation?.label ?? "")
       if (scrollInvestigation) { scrollInvestigation = false; results.scrollIntoView({block:"start"}) }
       else if (firstResult) results.scrollIntoView({ block: 'start' })
       else if (storyChanged && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
@@ -397,7 +417,7 @@ async function open(current: Session, data: File, chosen: Format): Promise<void>
   announce('Leyendo archivo…')
   updateControls()
   try {
-    const bytes = await data.arrayBuffer()
+    const bytes = demoSource?.file === data ? demoSource.bytes.slice(0) : await data.arrayBuffer()
     if (session !== current) return
     current.reading = false
     current.opened = chosen
@@ -429,6 +449,11 @@ function explain(problem: DomainFailure): string {
   return problem.line === null ? message : `${message} Línea ${problem.line}.`
 }
 
+demo.addEventListener('click', () => {
+  format.value = ''
+  demoSource = demoFile()
+  choose([demoSource.file])
+})
 file.addEventListener('change', () => {
   const files = Array.from(file.files ?? [])
   file.value = ''
@@ -558,6 +583,19 @@ function paintTheme(): void {
 theme.addEventListener('click', () => {
   themeOverride = document.documentElement.dataset.theme !== 'dark'
   paintTheme()
+})
+language.addEventListener('click', () => {
+  setLanguage(currentLanguage() === 'es' ? 'en' : 'es')
+  language.textContent = t('EN', 'ES')
+  language.setAttribute('aria-label', t('Switch to English', 'Cambiar a español'))
+  language.title = language.getAttribute('aria-label')!
+  selectOptions(level, levels, levelName)
+  selectOptions(service, report?.services.map(item => item.name) ?? [], name => name)
+  status.textContent = statusCopy(lastStatus)
+  investigationLabel.textContent = investigationCopy(investigation?.label ?? '')
+  if (report) renderCurrentReport()
+  if (session && lastTiming && !metrics.hidden) showMetrics(session, lastTiming, Boolean(lastQueryTime.hidden))
+  updateControls()
 })
 prefersDark.addEventListener('change', paintTheme)
 window.addEventListener('pagehide', releaseDownload)

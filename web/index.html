@@ -9,78 +9,96 @@
   <body>
     <header class="masthead">
       <div class="wrap top">
-        <div><h1>LogLens</h1><p>Analiza un archivo de logs en tu navegador.</p></div>
-        <button type="button" id="theme" aria-pressed="false">Modo oscuro</button>
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h10M8 15h7M8 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="m25 23 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <h1>LogLens</h1><span class="version">v0.5</span>
+        </div>
+        <div class="header-actions">
+          <span class="privacy-label"><span class="privacy-dot"></span><span data-en="Local processing">Procesamiento local</span></span>
+          <button type="button" id="language" aria-label="Switch to English" title="Switch to English">EN</button>
+          <button type="button" id="theme" aria-pressed="false" data-en="Dark mode">Modo oscuro</button>
+        </div>
       </div>
     </header>
     <main class="wrap">
       <section id="drop" class="panel" aria-labelledby="file-title">
-        <h2 id="file-title">Abrir archivo</h2>
-        <p>Arrastra un archivo aquí o selecciónalo. Los datos no salen del navegador.</p>
-        <p id="limits" class="muted">CSV, JSONL, NDJSON, TXT o LOG. Un archivo de hasta 8 MiB, 80 000 registros, 64 KiB por línea o campo CSV, 128 columnas y 256 servicios de hasta 128 bytes cada uno.</p>
-        <div class="controls">
-          <div class="field"><label for="format">Formato</label>
+        <div class="upload-intro">
+          <p class="eyebrow" data-en="Local log analyzer">Analizador local de logs</p>
+          <h2 id="file-title" data-en="See what matters in your logs.">Entiende tus logs de un vistazo.</h2>
+          <p data-en="Find errors, warnings and recurring activity. Explore the timeline without uploading your data to a server.">Detecta errores, avisos y actividad repetitiva. Explora la cronología sin enviar tus datos a ningún servidor.</p>
+        </div>
+        <div class="upload-box">
+          <div class="upload-instruction">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div><strong data-en="Drop a log file here">Arrastra un archivo de logs aquí</strong><p data-en="CSV, JSONL, NDJSON, TXT or LOG · up to 8 MiB">CSV, JSONL, NDJSON, TXT o LOG · hasta 8 MiB</p></div>
+          </div>
+          <div class="controls upload-fields">
+          <div class="field"><label for="format" data-en="Format">Formato</label>
             <select id="format">
-              <option value="">Automático por extensión</option>
+              <option value="" data-en="Auto by extension">Automático por extensión</option>
               <option value="csv">CSV</option>
               <option value="jsonl">JSONL / NDJSON</option>
-              <option value="text">Texto plano</option>
+              <option value="text" data-en="Plain text">Texto plano</option>
             </select>
           </div>
-          <label>Archivo de logs <input id="file" type="file" aria-describedby="limits" disabled></label>
+          <div class="field"><label for="file" data-en="Log file">Archivo de logs</label><div class="file-picker"><span id="picker-caption" aria-hidden="true">Seleccionar archivo</span><input id="file" type="file" aria-describedby="limits" disabled></div></div>
+          </div>
+          <small id="limits" class="muted" data-en="One file, up to 8 MiB and 80,000 records. Max. 64 KiB per line or CSV field, 128 columns and 256 services.">Un archivo, hasta 8 MiB y 80 000 registros. Máx. 64 KiB por línea o campo CSV, 128 columnas y 256 servicios.</small>
         </div>
+        <div class="demo-strip"><div><strong data-en="No file at hand?">¿No tienes un archivo a mano?</strong><p data-en="Explore a synthetic example with repeated activity and a recovered incident.">Explora un ejemplo ficticio con actividad repetida y una incidencia recuperada.</p></div><button type="button" id="demo" class="primary" data-en="Try the demo" disabled>Probar demo</button></div>
         <div class="actions">
-          <button id="cancel" type="button" hidden>Cancelar</button>
-          <button id="clear" type="button" hidden>Limpiar</button>
-          <button id="retry" type="button" hidden>Reiniciar motor</button>
+          <button id="cancel" type="button" hidden data-en="Cancel">Cancelar</button>
+          <button id="clear" type="button" hidden data-en="Clear">Limpiar</button>
+          <button id="retry" type="button" hidden data-en="Restart engine">Reiniciar motor</button>
         </div>
         <p id="status" role="status" aria-live="polite">Iniciando motor…</p>
       </section>
       <details id="filters-panel" class="panel disclosure" hidden>
-        <summary id="filters-title">Filtros de búsqueda</summary>
+        <summary id="filters-title" data-en="Search filters">Filtros de búsqueda</summary>
         <form id="filters">
           <div class="controls">
-            <div class="field"><label for="level">Nivel</label><select id="level"></select></div>
-            <div class="field"><label for="service">Servicio</label><select id="service"></select></div>
-            <label>Contiene <input id="contains" type="search" maxlength="256" aria-describedby="filter-help"></label>
-            <label>Desde UTC <input id="from" type="text" maxlength="48" placeholder="2026-01-01T10:00:00Z" spellcheck="false"></label>
-            <label>Hasta UTC <input id="to" type="text" maxlength="48" placeholder="2026-01-01T10:02:00Z" spellcheck="false"></label>
+            <div class="field"><label for="level" data-en="Level">Nivel</label><select id="level"></select></div>
+            <div class="field"><label for="service" data-en="Service">Servicio</label><select id="service"></select></div>
+            <label><span data-en="Contains">Contiene</span> <input id="contains" type="search" maxlength="256" aria-describedby="filter-help"></label>
+            <label><span data-en="From UTC">Desde UTC</span> <input id="from" type="text" maxlength="48" placeholder="2026-01-01T10:00:00Z" spellcheck="false"></label>
+            <label><span data-en="To UTC">Hasta UTC</span> <input id="to" type="text" maxlength="48" placeholder="2026-01-01T10:02:00Z" spellcheck="false"></label>
           </div>
-          <p id="filter-help" class="muted">La búsqueda distingue mayúsculas y acentos (hasta 256 bytes). El inicio se incluye; el final no. Escribe fechas RFC 3339 con zona.</p>
+          <p id="filter-help" class="muted" data-en="Search is case- and accent-sensitive (up to 256 bytes). The start is inclusive; the end is exclusive. Use RFC 3339 dates with a time zone.">La búsqueda distingue mayúsculas y acentos (hasta 256 bytes). El inicio se incluye; el final no. Escribe fechas RFC 3339 con zona.</p>
           <div class="actions">
-            <button class="primary" id="apply" type="submit">Aplicar filtros</button>
-            <button id="reset-filters" type="button">Restablecer filtros</button>
+            <button class="primary" id="apply" type="submit" data-en="Apply filters">Aplicar filtros</button>
+            <button id="reset-filters" type="button" data-en="Reset filters">Restablecer filtros</button>
           </div>
         </form>
       </details>
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="results-head">
-          <h2 id="results-title">Resultados</h2>
-          <button id="download" type="button" disabled>Descargar Markdown</button>
+          <div><p class="eyebrow" data-en="Analysis">Análisis</p><h2 id="results-title" data-en="Results">Resultados</h2><span id="sample-indicator" class="sample-indicator" data-en="Demo · synthetic data" hidden>Demo · datos ficticios</span></div>
+          <button id="download" type="button" disabled data-en="Download Markdown">Descargar Markdown</button>
         </div>
-        <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" hidden>
+        <section id="import-metrics" class="import-metrics" aria-label="Rendimiento de la importación" data-en-aria="Import performance" hidden>
           <dl>
             <div class="engine-metric">
-              <dt>Tiempo del motor Blood</dt>
+              <dt data-en="Blood engine time">Tiempo del motor Blood</dt>
               <dd id="engine-time"></dd>
               <small id="engine-calls"></small>
             </div>
             <div>
-              <dt>Tamaño del archivo</dt>
+              <dt data-en="File size">Tamaño del archivo</dt>
               <dd id="file-size"></dd>
               <small id="file-name"></small>
             </div>
           </dl>
-          <div class="metric-caption"><span>Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>
+          <div class="metric-caption"><span data-en="WASM execution time · initial analysis, excluding disk reads and rendering.">Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>
         </section>
         <div id="investigation" class="investigation" hidden>
-          <div><strong>Intervalo en investigación</strong><p id="investigation-label"></p></div>
-          <button type="button" id="restore-investigation">Volver a la selección anterior</button>
+          <div><strong data-en="Investigating interval">Intervalo en investigación</strong><p id="investigation-label"></p></div>
+          <button type="button" id="restore-investigation" data-en="Back to previous selection">Volver a la selección anterior</button>
         </div>
-        <p class="muted">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
-        <p id="previous-result" class="muted" hidden>Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
+        <p class="muted" data-en="The report may contain sensitive text in templates and filters. Review it before sharing.">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
+        <p id="previous-result" class="muted" hidden data-en="Showing the last confirmed result. Apply valid filters to update it.">Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
         <div id="report"></div>
       </section>
+      <footer class="app-footer"><span>LogLens · Blood / WebAssembly</span><span data-en="Your files stay in your browser.">Tus archivos se quedan en tu navegador.</span></footer>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
