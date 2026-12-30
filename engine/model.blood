@@ -11,6 +11,7 @@ struct Query {
     toUtc: str
     groupLine: u64 = 0
     groupByCorrelation: bool = false
+    groupByTrace: bool = false
     page: u64 = 0
     detailLine: u64 = 0
     storyPage: u64 = 0
@@ -58,6 +59,7 @@ struct Finding { group: Group, sample: str }
 @derive(std.Json)
 struct Bucket {
     startUtc: str
+    endUtc: Option<str>
     clipped: bool
     count: u64
     warn: u64
@@ -69,7 +71,7 @@ struct Bucket {
 struct Diagnostic { code: str, line: Option<u64>, byteOffset: Option<u64> }
 
 @derive(std.Json)
-struct StoryStep { row: LogRow, eventName: str, outcome: str }
+struct StoryStep { row: LogRow, eventName: str, outcome: str, trace: str }
 
 @derive(std.Json)
 struct StoryEntry {
@@ -90,6 +92,9 @@ struct RoutineReview { group: Group, reason: str }
 struct RoutineGroup { group: Group, maxGapSeconds: u64, maxLatencyMs: u64 }
 
 @derive(std.Json)
+struct DurationReview { row: LogRow, medianMs: u64, durationMs: u64, comparable: u64, firstUtc: str, lastUtc: str }
+
+@derive(std.Json)
 struct Report {
     version: u32 = 1
     ok: bool = true
@@ -104,6 +109,11 @@ struct Report {
     groupCount: u64 = 0
     timeline: Vec<Bucket> = Vec.new()
     bucketMinutes: u64 = 1
+    volumeMedian: u64 = 0
+    volumePeakCount: u64 = 0
+    volumePeaks: Vec<Bucket> = Vec.new()
+    durationReviewCount: u64 = 0
+    durationReviews: Vec<DurationReview> = Vec.new()
     diagnostics: Vec<Diagnostic> = Vec.new()
     warningCount: u64 = 0
     rows: Vec<LogRow> = Vec.new()
@@ -111,6 +121,7 @@ struct Report {
     page: u64 = 0
     groupLine: u64 = 0
     groupByCorrelation: bool = false
+    groupByTrace: bool = false
     detail: Option<LogRow> = .None
     detailRaw: Option<str> = .None
     detailRawTruncated: bool = false

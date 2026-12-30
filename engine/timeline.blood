@@ -28,7 +28,8 @@ fn add_timeline(mut events: Vec<TimedLevel>, mut report: Report) {
         let border = try { std.i64.checked_mul(index * width, 60000000000)? } catch {
             std.Overflow { .. } => { clipped = true; first },
         }
-        let bucket = Bucket { startUtc: utc(border), clipped, count: 0, warn: 0, error: 0, fatal: 0 }
+        let end: Option<str> = try { .Some(utc(std.i64.checked_mul((index + 1) * width, 60000000000)?)) } catch { std.Overflow { .. } => .None }
+        let bucket = Bucket { startUtc: utc(border), endUtc: end, clipped, count: 0, warn: 0, error: 0, fatal: 0 }
         while start < items.len() && index_for(items[start].time, width) == index {
             match items[start].order {
                 3 => bucket.warn = bucket.warn + 1,
@@ -40,5 +41,25 @@ fn add_timeline(mut events: Vec<TimedLevel>, mut report: Report) {
             start = start + 1
         }
         report.timeline.push(bucket)
+    }
+    volume_peaks(mut report)
+}
+
+fn compare_volume(a: Bucket, b: Bucket) -> std.Ordering {
+    if a.count > b.count { .Less } else if a.count < b.count { .Greater } else { std.bytes.cmp(a.startUtc, b.startUtc) }
+}
+
+fn volume_peaks(mut report: Report) {
+    if report.timeline.len() < 5 { return }
+    let ranked = report.timeline.clone()
+    ranked.sort_by(compare_volume)
+    let middle = ranked.len() / 2
+    let median = if ranked.len() % 2 == 0 { (ranked.view_of()[middle - 1].count + ranked.view_of()[middle].count) / 2 } else { ranked.view_of()[middle].count }
+    report.volumeMedian = median
+    for bucket in ranked.view_of() {
+        if bucket.count >= median * 3 && bucket.count >= median + 5 {
+            report.volumePeakCount = report.volumePeakCount + 1
+            if report.volumePeaks.len() < 5 { report.volumePeaks.push(bucket.clone()) }
+        }
     }
 }

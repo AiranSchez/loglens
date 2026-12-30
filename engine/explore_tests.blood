@@ -24,3 +24,12 @@ test "Explorador muestra páginas en orden de archivo y detalle Unicode" {
     let .Some(detail) = report.detail else { std.test.fail_msg("missing detail"); return }
     assert detail.message == "ejemplo 🚀"
 }
+
+test "Traza explícita recupera eventos de distintos servicios e identificadores" {
+    let input = "{\"Message\":\"Request A\",\"Category\":\"api\",\"TraceId\":\"trace-shared\",\"State\":{\"RequestId\":\"request-a\"}}\n{\"Message\":\"Worker B\",\"Category\":\"worker\",\"TraceId\":\"trace-shared\",\"State\":{\"RequestId\":\"request-b\"}}\n{\"Message\":\"Other\",\"Category\":\"worker\",\"TraceId\":\"trace-other\"}"
+    let report = analyze(input, "{\"version\":1,\"format\":\"jsonl\",\"level\":\"\",\"service\":\"\",\"contains\":\"\",\"fromUtc\":\"\",\"toUtc\":\"\",\"groupLine\":1,\"groupByTrace\":true}")?
+    assert report.groupByTrace
+    assert report.rowCount == 2
+    assert (report.rows.get(0)?).service == "api"
+    assert (report.rows.get(1)?).service == "worker"
+}

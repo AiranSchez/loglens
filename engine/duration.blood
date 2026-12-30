@@ -1,0 +1,60 @@
+namespace loglens
+
+@derive(std.Json)
+struct DurationKey { service: str, firstPattern: str, lastPattern: str }
+
+struct DurationSample {
+    key: str
+    lineIndex: u64
+    first: i64
+    last: i64
+    ms: u64
+}
+
+fn compare_duration(a: DurationSample, b: DurationSample) -> std.Ordering {
+    let key = std.bytes.cmp(a.key, b.key)
+    if key != .Equal { return key }
+    if a.ms < b.ms { .Less } else if a.ms > b.ms { .Greater } else { .Equal }
+}
+
+fn duration_reviews(rows: [GroupItem], ranges: [StoryRange], mut report: Report) {
+    let samples = Vec.new<DurationSample>()
+    for range in ranges {
+        if range.end - range.start < 2 || rows[range.start].signals.correlation == "" { continue }
+        let .Some(first) = range.first else { continue }
+        let .Some(last) = range.last else { continue }
+        if rows[range.end - 1].time is .None || last <= first { continue }
+        let ms = (std.i64.div_floor(last, 1000000) - std.i64.div_floor(first, 1000000)).to_u64()
+        if ms == 0 { continue }
+        let key = std.json.encode(DurationKey {
+            service: rows[range.start].service.clone(),
+            firstPattern: rows[range.start].template.clone(),
+            lastPattern: rows[range.end - 1].template.clone(),
+        })
+        samples.push(DurationSample { key, lineIndex: range.start, first, last, ms })
+    }
+    samples.sort_by(compare_duration)
+    let sorted = samples.view_of()
+    let start: u64 = 0
+    while start < sorted.len() {
+        let end = start + 1
+        while end < sorted.len() && sorted[end].key == sorted[start].key { end = end + 1 }
+        let n = end - start
+        if n >= 5 {
+            let middle = start + n / 2
+            let median = if n % 2 == 0 { (sorted[middle - 1].ms + sorted[middle].ms) / 2 } else { sorted[middle].ms }
+            for sample in sorted[start..end] {
+                if sample.ms >= median * 3 && sample.ms >= median + 1000 {
+                    report.durationReviewCount = report.durationReviewCount + 1
+                    if report.durationReviews.len() < 10 {
+                        report.durationReviews.push(DurationReview {
+                            row: log_row(rows[sample.lineIndex], 512), medianMs: median, durationMs: sample.ms,
+                            comparable: n, firstUtc: utc(sample.first), lastUtc: utc(sample.last),
+                        })
+                    }
+                }
+            }
+        }
+        start = end
+    }
+}

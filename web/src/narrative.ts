@@ -1,5 +1,5 @@
 import {element, disclosure} from './dashboard'
-import type {LogRow, Report, StoryEntry, StoryStep} from './protocol'
+import type {LogRow, Report, StoryEntry, StoryStep, InvestigationWindow} from './protocol'
 
 const fmt = (n: number) => new Intl.NumberFormat('es-ES').format(n)
 const date = (utc: string | null) => utc?.replace('T',' ').replace('Z',' UTC') ?? 'Sin fecha'
@@ -13,6 +13,8 @@ interface StoryActions {
   close: () => HTMLButtonElement
   group: (line: number) => HTMLButtonElement
   correlated: (line: number) => HTMLButtonElement
+  trace: (line: number) => HTMLButtonElement
+  context: (window: InvestigationWindow) => HTMLButtonElement
   page: (label: string, page: number, boundary: boolean) => HTMLButtonElement
   scope: (label: string, mode: "all" | "incidents", active: boolean) => HTMLButtonElement
   expanded: Set<string>
@@ -59,7 +61,12 @@ function stepLine(step: StoryStep, actions: StoryActions): HTMLElement {
   label.append(title,element('small',step.row.level + ' · ' + step.row.service + (step.outcome ? ' · ' + step.outcome : '')))
   const control = actions.detail?.line === step.row.line ? null : actions.open(step.row.line)
   item.append(time,label)
-  if (control) item.append(control)
+  if (control) {
+    const buttons = element("div"); buttons.className = "actions"
+    buttons.append(control)
+    if (step.trace) buttons.append(actions.trace(step.row.line))
+    item.append(buttons)
+  }
   if (actions.detail?.line === step.row.line) item.append(rawDetail(actions))
   return item
 }
@@ -119,6 +126,11 @@ function card(entry: StoryEntry, actions: StoryActions, incidentView: boolean): 
   body.append(list)
   if (entry.count > entry.steps.length) body.append(element('p','Se muestran hasta 20 registros, conservando la primera incidencia si existe. Abre el grupo completo para ver el resto.'))
   if (entry.correlation && entry.count > 1) body.append(actions.correlated(entry.steps[0].row.line))
+  if (observedAt) {
+    const t = Date.parse(observedAt)
+    const min = Date.parse("1677-09-21T00:12:43.146Z"), max = Date.parse("2262-04-11T23:47:16.854Z")
+    body.append(actions.context({fromUtc: t - 60000 < min ? "" : new Date(t - 60000).toISOString(), toUtc: t + 60000 > max ? "" : new Date(t + 60000).toISOString(), label:"Contexto del evento (todos los servicios y niveles)", allServices:true}))
+  }
   box.append(body)
   return box
 }
@@ -170,6 +182,17 @@ export function narrative(report: Report, actions: StoryActions): HTMLElement {
       review.append(row)
     }
     section.append(disclosure('Patrones que requieren revisión · ' + report.routineReviewCount, review, true))
+  }
+  if (report.durationReviewCount) {
+    const list = element('div')
+    for (const review of report.durationReviews) {
+      const row = element('article'); row.className = 'finding'
+      row.append(element('strong',fmt(review.durationMs) + ' ms · mediana ' + fmt(review.medianMs) + ' ms (' + review.comparable + ' grupos comparables)'),element('p',review.row.message),actions.correlated(review.row.line))
+      list.append(row)
+    }
+    const note = element('p','Duración observada entre el primer y último log del grupo, no tiempo de ejecución garantizado. Umbral: 3× la mediana y al menos 1 s adicional.')
+    note.className = 'muted'; list.prepend(note)
+    section.append(disclosure('Duraciones atípicas · ' + report.durationReviewCount + ' grupos',list))
   }
   const incidentView = report.storyScope === 'incidents'
   if (report.storyCount) {

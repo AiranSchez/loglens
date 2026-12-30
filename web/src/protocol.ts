@@ -9,7 +9,7 @@ export interface Filters {
   toUtc: string
 }
 export type StoryMode = "all" | "incidents" | "auto"
-export interface Query extends Filters { version: 1; format: Format; groupLine: number; groupByCorrelation: boolean; page: number; detailLine: number; storyPage: number; storyMode: StoryMode }
+export interface Query extends Filters { version: 1; format: Format; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; page: number; detailLine: number; storyPage: number; storyMode: StoryMode }
 export interface Count { name: string; count: number }
 export interface Group {
   level: string; service: string; template: string; truncated: boolean
@@ -18,21 +18,23 @@ export interface Group {
 export interface LogRow {
   line: number; timeUtc: string | null; level: string; service: string; message: string; truncated: boolean
 }
-export interface StoryStep { row: LogRow; eventName: string; outcome: string }
+export interface StoryStep { row: LogRow; eventName: string; outcome: string; trace: string }
 export interface StoryEntry { correlation: string; notable: boolean; peakLevel: string; incidentUtc: string | null; count: number; firstUtc: string | null; lastUtc: string | null; steps: StoryStep[] }
 export interface RoutineReview { group: Group; reason: string }
 export interface RoutineGroup { group: Group; maxGapSeconds: number; maxLatencyMs: number }
 export interface Finding { group: Group; sample: string }
 export interface Bucket {
-  startUtc: string; clipped: boolean; count: number; warn: number; error: number; fatal: number
+  startUtc: string; endUtc: string | null; clipped: boolean; count: number; warn: number; error: number; fatal: number
 }
+export interface DurationReview { row: LogRow; medianMs: number; durationMs: number; comparable: number; firstUtc: string; lastUtc: string }
+export interface InvestigationWindow { fromUtc: string; toUtc: string; label: string; allServices?: boolean }
 export interface Diagnosis { code: string; line: number | null; byteOffset: number | null }
 export interface Report {
   version: 1; ok: true; format: Format
   accepted: number; rejected: number; matched: number; undated: number
   levels: Count[]; services: Count[]; groups: Group[]; groupCount: number
-  timeline: Bucket[]; bucketMinutes: number; diagnostics: Diagnosis[]; warningCount: number
-  rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
+  timeline: Bucket[]; bucketMinutes: number; volumeMedian: number; volumePeakCount: number; volumePeaks: Bucket[]; durationReviewCount: number; durationReviews: DurationReview[]; diagnostics: Diagnosis[]; warningCount: number
+  rows: LogRow[]; rowCount: number; page: number; groupLine: number; groupByCorrelation: boolean; groupByTrace: boolean; detail: LogRow | null; detailRaw: string | null; detailRawTruncated: boolean
   coverage: string | null; firstUtc: string | null; lastUtc: string | null; findings: Finding[]; findingCount: number
   routineCount: number; routineGroupCount: number; routines: RoutineGroup[]; routineReviewCount: number; routineReviews: RoutineReview[]
   storyCount: number; storyNotableCount: number; storyIncidentCount: number; storyScope: "all" | "incidents"; storyPage: number; story: StoryEntry[]
@@ -109,7 +111,7 @@ export function parseResult(value: unknown, format: Format): Result {
       sum(value.groups) > matched) throw bad()
 
   if (!Array.isArray(value.timeline) || value.timeline.length > 120 ||
-      !value.timeline.every(bucket => record(bucket) && utc(bucket.startUtc) &&
+      !value.timeline.every(bucket => record(bucket) && utc(bucket.startUtc) && (bucket.endUtc === null || utc(bucket.endUtc)) &&
         typeof bucket.clipped === 'boolean' && uint(bucket.count, matched, 1) &&
         uint(bucket.warn, matched) && uint(bucket.error, matched) && uint(bucket.fatal, matched) &&
         bucket.warn + bucket.error + bucket.fatal <= bucket.count)) throw bad()
@@ -125,7 +127,7 @@ export function parseResult(value: unknown, format: Format): Result {
   const row = (item: unknown, max: number): item is LogRow => record(item) &&
     uint(item.line, maxFile + 1, 1) && (item.timeUtc === null || utc(item.timeUtc)) &&
     level(item.level) && text(item.service, 128) && text(item.message, max) && typeof item.truncated === 'boolean'
-  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) || typeof value.groupByCorrelation !== "boolean" ||
+  if (!uint(value.rowCount, matched) || !uint(value.page, 10000) || !uint(value.groupLine, maxFile + 1) || typeof value.groupByCorrelation !== "boolean" || typeof value.groupByTrace !== "boolean" ||
       !Array.isArray(value.rows) || value.rows.length !== Math.max(0, Math.min(20, value.rowCount - value.page * 20)) ||
       !value.rows.every(item => row(item, 2048)) || (value.detail !== null && !row(value.detail, 65536)) ||
       typeof value.detailRawTruncated !== 'boolean' ||
@@ -148,6 +150,10 @@ export function parseResult(value: unknown, format: Format): Result {
       !value.story.every(entry => record(entry) && text(entry.correlation, 160) && typeof entry.notable === "boolean" && level(entry.peakLevel) && (entry.incidentUtc === null || utc(entry.incidentUtc)) && uint(entry.count, matched, 1) &&
         (entry.firstUtc === null || utc(entry.firstUtc)) && (entry.lastUtc === null || utc(entry.lastUtc)) &&
         Array.isArray(entry.steps) && entry.steps.length === Math.min(20, entry.count) &&
-        entry.steps.every(step => record(step) && row(step.row, 512) && text(step.eventName, 128) && text(step.outcome, 128)))) throw bad()
+        entry.steps.every(step => record(step) && row(step.row, 512) && text(step.eventName, 128) && text(step.outcome, 128) && text(step.trace, 128)))) throw bad()
+  if (!uint(value.volumeMedian, matched) || !uint(value.volumePeakCount, value.timeline.length) || !Array.isArray(value.volumePeaks) || value.volumePeaks.length !== Math.min(5, value.volumePeakCount) ||
+      !value.volumePeaks.every(b => record(b) && (value.timeline as Bucket[]).some(t => t.startUtc === b.startUtc && t.count === b.count && t.endUtc === b.endUtc)) ||
+      !uint(value.durationReviewCount, value.storyCount) || !Array.isArray(value.durationReviews) || value.durationReviews.length !== Math.min(10, value.durationReviewCount) ||
+      !value.durationReviews.every(d => record(d) && row(d.row,512) && uint(d.medianMs, 20_000_000_000_000,1) && uint(d.durationMs,20_000_000_000_000,1) && uint(d.comparable, matched,5) && utc(d.firstUtc) && utc(d.lastUtc))) throw bad()
   return value as unknown as Report
 }

@@ -73,6 +73,7 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Repo
         if notable { report.storyNotableCount = report.storyNotableCount + 1 }
         start = end
     }
+    duration_reviews(rows, ranges.view_of(), mut report)
     report.storyCount = ranges.len()
     report.storyScope = if mode == "incidents" || (mode == "auto" && report.storyIncidentCount > 0) { "incidents" } else { "all" }
     report.storyPage = page
@@ -93,7 +94,7 @@ fn build_story(mut items: Vec<GroupItem>, page: u64, mode: str, mut report: Repo
                 if i >= first_end && i < range.end - 10 && !(middle_incident && i == range.incidentIndex) { continue }
             }
             let item = rows[i]
-            steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone() })
+            steps.push(StoryStep { row: log_row(item, 512), eventName: item.signals.eventName.clone(), outcome: item.signals.outcome.clone(), trace: item.signals.trace.clone() })
         }
         report.story.push(StoryEntry {
             correlation: rows[range.start].signals.correlation.clone(), notable: range.notable, peakLevel: ["TRACE", "DEBUG", "INFO", "UNKNOWN", "WARN", "ERROR", "FATAL"][range.peakOrder.to_u64()].clone(), incidentUtc: match range.incident { .Some(ns) => .Some(utc(ns)), .None => .None }, count: range.end - range.start,

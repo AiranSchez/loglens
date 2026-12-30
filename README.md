@@ -1,4 +1,4 @@
-# LogLens · 0.3.3
+# LogLens · 0.4.0
 
 Analizador estático de logs en español. El archivo se lee localmente y el
 análisis se ejecuta en Blood 0.0.26 compilado a WebAssembly, dentro de un
@@ -137,3 +137,10 @@ La cronología presenta filas compactas por fecha y hora UTC, gravedad máxima, 
 Al encontrar advertencias o errores, la cronología abre por defecto la vista de incidencias. Cada grupo conserva sus registros correlacionados y se ordena por la primera incidencia observada. La vista de actividad completa permite recuperar los demás grupos con paginación y las rutinas plegadas permanecen accesibles. El recuento de repeticiones no implica que las operaciones normales sean ruido.
 
 El encabezado de resultados muestra el tamaño exacto del fichero en bytes (con unidad legible) y el tiempo de ejecución del motor Blood en WASM para el análisis inicial. El cronómetro suma las llamadas a loglens_query, incluido un eventual reintento por tamaño del búfer de salida; excluye lectura del fichero, transferencia, validación de resultados y renderizado. Conserva la medida inicial al filtrar y muestra por separado la última consulta.
+
+## Investigación (0.4)
+
+- Abre la gráfica de actividad y pulsa una barra o pico para seleccionar exactamente el intervalo UTC, con límite final exclusivo. Cada evento fechado permite investigar el minuto anterior y posterior en todos los servicios y niveles. Se puede volver a la selección previa.
+- Los picos de volumen requieren al menos cinco intervalos con actividad y un recuento de al menos tres veces su mediana, con cinco registros adicionales. Las duraciones atípicas requieren al menos cinco grupos correlacionados comparables por servicio y patrones inicial/final, una duración observada de tres veces la mediana y un segundo adicional. Son señales para revisar, no diagnósticos ni tiempos SLA.
+- Los pasos con identificador de traza permiten abrir los registros de esa traza en el explorador, incluso si tienen otros identificadores de solicitud o servicio, dentro de los filtros aplicados.
+- Además del CSV Date/Time/Line se admite la exportación Grafana con labels/Time/Line/tsNs y el TXT con prefijo servicio/nivel. Se usa tsNs como UTC exacto y se recupera el nivel interior si el envoltorio es UNKNOWN.

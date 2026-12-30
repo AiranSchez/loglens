@@ -6,7 +6,7 @@ fn starts_text(bytes: [u8], prefix: str) -> bool {
 }
 
 fn grafana_metadata(raw: [u8], line: u64, mut report: Report) -> bool {
-    if line == 1 && raw.len() <= 512 && starts_text(raw, "\"") && std.bytes.find(raw, 0, raw.len(), "lines shown") < raw.len() {
+    if line == 1 && raw.len() <= 512 && ((starts_text(raw, "\"") && std.bytes.find(raw, 0, raw.len(), "lines shown") < raw.len()) || starts_text(raw, "Line limit:")) {
         report.coverage = .Some(std.text.from_utf8_slice(raw) ?? "")
         return true
     }
@@ -27,5 +27,23 @@ fn grafana_fields(raw: [u8]) -> Option<Fields> {
     if time_ns(timestamp) is .None { return .None }
     let message = trim_field(std.text.from_utf8_slice(raw[end + 1..]) ?? "")
     if message == "" { return .None }
-    .Some(Fields { timestamp, message })
+    .Some(grafana_prefixed(Fields { timestamp, message }))
+}
+
+fn grafana_prefixed(move fields: Fields) -> Fields {
+    let bytes = std.bytes.of_str(trim_field(fields.message))
+    let service_end = token_end(bytes, 0)
+    if service_end == 0 || service_end == bytes.len() || service_end > 128 { return fields }
+    let level_start = skip_space(bytes, service_end)
+    let level_end = token_end(bytes, level_start)
+    if level_end >= bytes.len() { return fields }
+    let level_token = std.text.from_utf8_slice(bytes[level_start..level_end]) ?? ""
+    let .Some(level_text) = unbracket(level_token) else { return fields }
+    let .Some(level) = known_level(level_text) else { return fields }
+    let payload_start = skip_space(bytes, level_end)
+    if payload_start >= bytes.len() { return fields }
+    fields.message = std.text.from_utf8_slice(bytes[payload_start..]) ?? ""
+    if fields.service == "" { fields.service = std.text.from_utf8_slice(bytes[..service_end]) ?? "" }
+    if fields.level == "" || known_level(fields.level) == .Some("UNKNOWN") { fields.level = level }
+    fields
 }

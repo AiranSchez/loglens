@@ -35,3 +35,22 @@ test "Plantillas declaradas agrupan identificadores pero conservan códigos de e
     assert (report.findings.get(0)?).group.count == 2
     assert (report.findings.get(0)?).sample == "Request 1 failed with 404"
 }
+
+test "Grafana con labels, Time local y tsNs usa UTC exacto y reconoce prefijo del servicio" {
+    let input = "labels,Time,Line,tsNs\n\"{\"\"level\"\":\"\"UNKNOWN\"\",\"\"source\"\":\"\"api\"\"}\",2026-01-01 19:00:00,\"api [UNKNOWN] {\"\"LogLevel\"\":\"\"Warning\"\",\"\"Message\"\":\"\"Queue delayed\"\"}\",1767261600123456789"
+    let report = analyze(input, csv_query())?
+    assert report.accepted == 1
+    assert report.firstUtc == .Some("2026-01-01T10:00:00.123456789Z")
+    assert (report.rows.get(0)?).service == "api"
+    assert (report.rows.get(0)?).level == "WARN"
+    assert (report.rows.get(0)?).message == "Queue delayed"
+}
+
+test "TXT Grafana con Line limit, prefijo y nivel interior" {
+    let input = "Line limit: 500\nTotal bytes processed: 1 MB\nCommon labels: {}\n\n1767261600000\t2026-01-01T10:00:00Z\tapi [UNKNOWN] {\"LogLevel\":\"Error\",\"Message\":\"Queue unavailable\"}"
+    let report = analyze(input, text_query())?
+    assert report.accepted == 1
+    assert report.coverage is .Some(_)
+    assert (report.rows.get(0)?).level == "ERROR"
+    assert (report.rows.get(0)?).service == "api"
+}

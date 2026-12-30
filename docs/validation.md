@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-30 (Asia/Tokyo)
 
+## V0.4.0 · 30 de diciembre de 2026
+
+- Gráfica interactiva, selección de intervalo exacto y contexto ±1 minuto con restauración de filtros. Explorador por traza explícita entre servicios e identificadores.
+- Picos de volumen y duraciones observadas comparadas con medianas de conjuntos suficientes, sin inferir causa raíz. Exportación Grafana labels/Time/Line/tsNs y TXT con prefijos y metadatos Line limit reconocidos.
+- 48/48 pruebas Blood en VM y nativo, check y lint correctos; 82 pruebas Playwright superadas en Chromium, Firefox y WebKit (2 benchmarks omitidos por diseño). Build correcto.
+- Verificación local de tres exportaciones alternativas de Grafana y CSV de incidencias; intervalos exactos, contexto, regreso al informe completo y ancho móvil comprobados. Ningún log real incorporado al repositorio.
+
 ## V0.3.3 · 30 de diciembre de 2026
 
 - Tiempo de ejecución acumulado de llamadas al motor WASM, incluido el reintento ABI por búfer, y tamaño exacto del fichero visibles al importar. Se preserva la medida inicial al consultar y se muestra la última consulta por separado.

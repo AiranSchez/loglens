@@ -1,7 +1,7 @@
 import { diagnosisName } from './markdown'
 import { summary, findings, chronology, disclosure } from './dashboard'
 import { narrative } from './narrative'
-import type { Count, Report, StoryMode } from './protocol'
+import type { Count, Report, StoryMode, InvestigationWindow } from './protocol'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -57,7 +57,7 @@ function empty(title: string): HTMLElement {
   return paragraph
 }
 
-type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number; storyMode?: StoryMode }
+type ExplorerSelection = { group?: number; page?: number; detail?: number; storyPage?: number; storyDetail?: number; correlation?: number; storyMode?: StoryMode; window?: InvestigationWindow; trace?: number }
 
 function action(label: string, run: () => void, boundary = false): HTMLButtonElement {
   const button = element('button', label)
@@ -83,12 +83,16 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
     report.timeline.map(b => [b.startUtc + (b.clipped ? ' (borde recortado)' : ''), b.count, b.warn, b.error, b.fatal]))
   const overview = element('div')
   overview.className = 'overview-grid'
-  overview.append(findings(report, investigate), chronology(report, exact))
-  root.replaceChildren(summary(report), narrative(report, {
+  overview.append(findings(report, investigate))
+  const graph = disclosure("Gráfica de actividad · investigar intervalos", chronology(report, exact, (bucket, label) => action(label, () => select({window:{fromUtc:bucket.startUtc,toUtc:bucket.endUtc ?? "",label:"Intervalo de la gráfica"}}))), root.querySelector<HTMLDetailsElement>("#activity-graph")?.open ?? false)
+  graph.id = "activity-graph"
+  root.replaceChildren(summary(report), graph, narrative(report, {
     open: line => { const button = action("Ver original", () => select({storyDetail: line})); button.dataset.storyOriginal = String(line); return button },
     close: () => action("Cerrar original", () => select({storyDetail: 0})),
     group: line => action("Ver patrón", () => select({group: line})),
     correlated: line => action("Ver todos los registros correlacionados", () => select({correlation: line})),
+    trace: line => action("Ver traza", () => select({trace: line})),
+    context: (window) => action("Ver contexto ± 1 min", () => select({window})),
     page: (label, page, boundary) => action(label, () => select({storyPage: page}), boundary),
     scope: (label, mode, active) => { const button = action(label, () => select({storyMode: mode}), active); button.setAttribute("aria-pressed", String(active)); return button },
     expanded, otherOpen, detail: storyDetail ? report.detail : null, detailRaw: storyDetail ? report.detailRaw : null, detailRawTruncated: report.detailRawTruncated,
@@ -125,7 +129,7 @@ export function renderReport(root: HTMLElement, report: Report, storyDetail: boo
   const start = report.page * 20
   controls.append(element('span', report.rowCount ? `Registros ${start + 1}–${Math.min(start + 20, report.rowCount)} de ${report.rowCount}` : 'No hay registros.'))
   if (report.groupLine) {
-    controls.append(element('span', report.groupByCorrelation ? `Identificador correlacionado de la línea ${report.groupLine}` : `Grupo de la línea ${report.groupLine}`),
+    controls.append(element('span', report.groupByTrace ? `Traza de la línea ${report.groupLine}` : report.groupByCorrelation ? `Identificador correlacionado de la línea ${report.groupLine}` : `Grupo de la línea ${report.groupLine}`),
       action('Todos los grupos', () => select({ group: 0 })))
   }
   controls.append(action('Anterior', () => select({ page: report.page - 1 }), report.page === 0),

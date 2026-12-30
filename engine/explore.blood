@@ -27,12 +27,15 @@ fn explore(mut items: Vec<GroupItem>, q: Query, mut report: Report) {
     }
     items.sort_by(compare_line)
     report.groupLine = if selected is .Some(_) { q.groupLine } else { 0 }
-    report.groupByCorrelation = q.groupByCorrelation && selected is .Some(_) && (selected is .Some(key) && key.signals.correlation != "")
+    report.groupByTrace = q.groupByTrace && selected is .Some(_) && (selected is .Some(key) && key.signals.trace != "")
+    report.groupByCorrelation = !report.groupByTrace && q.groupByCorrelation && selected is .Some(_) && (selected is .Some(key) && key.signals.correlation != "")
     report.page = q.page
     let start = q.page * 20
     for item in items.view_of() {
         if selected is .Some(key) {
-            if report.groupByCorrelation {
+            if report.groupByTrace {
+                if key.signals.trace != item.signals.trace { continue }
+            } else if report.groupByCorrelation {
                 if key.signals.correlation != item.signals.correlation { continue }
             } else if compare_key(key, item) != .Equal { continue }
         }

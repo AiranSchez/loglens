@@ -73,6 +73,10 @@
           </dl>
           <div class="metric-caption"><span>Tiempo real de ejecución WASM · análisis inicial, sin lectura de disco ni renderizado.</span><span id="last-query-time" hidden></span></div>
         </section>
+        <div id="investigation" class="investigation" hidden>
+          <div><strong>Intervalo en investigación</strong><p id="investigation-label"></p></div>
+          <button type="button" id="restore-investigation">Volver a la selección anterior</button>
+        </div>
         <p class="muted">El informe puede contener texto sensible en plantillas y filtros. Revísalo antes de compartirlo.</p>
         <p id="previous-result" class="muted" hidden>Se muestra el último resultado confirmado. Aplica filtros válidos para actualizarlo.</p>
         <div id="report"></div>

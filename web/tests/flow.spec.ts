@@ -315,3 +315,33 @@ test('Métricas de importación: tiempo real, bytes UTF-8 y nueva sesión', asyn
   await page.getByRole('button',{name:'Limpiar',exact:true}).click()
   await expect(panel).toBeHidden()
 })
+
+test('V0.4: investigar intervalo, restaurar y seguir traza entre servicios', async ({page}) => {
+  await ready(page)
+  const rows = [
+    {Timestamp:'2026-01-01T10:00:00Z',LogLevel:'Information',Category:'api',Message:'Request received',TraceId:'same',State:{EventName:'request.received',RequestId:'a'}},
+    {Timestamp:'2026-01-01T10:01:10Z',LogLevel:'Warning',Category:'worker',Message:'Queue delayed',TraceId:'same',State:{EventName:'queue.delayed',RequestId:'b'}},
+    {Timestamp:'2026-01-01T10:01:20Z',LogLevel:'Information',Category:'worker',Message:'Retry completed',State:{EventName:'retry.completed',RequestId:'b'}},
+    {Timestamp:'2026-01-01T10:03:00Z',LogLevel:'Information',Category:'api',Message:'Other event'},
+  ]
+  await choose(page,{name:'investigation.jsonl',contents:rows.map(r=>JSON.stringify(r)).join('\n')})
+  await expect(page.getByRole('status')).toContainText('4 coincidencias')
+  await page.locator('#activity-graph > summary').click()
+  await page.locator('.timeline-plot').last().getByRole('button',{name:/10:01:00 UTC/}).click()
+  await expect(page.getByRole('status')).toContainText('2 coincidencias')
+  await expect(page.locator('#investigation')).toBeVisible()
+  await page.getByRole('button',{name:'Volver a la selección anterior'}).click()
+  await expect(page.getByRole('status')).toContainText('4 coincidencias')
+  const event=page.locator('#story > .event-timeline > .timeline-event').first()
+  await event.locator('summary').first().click()
+  await event.getByRole('button',{name:'Ver contexto ± 1 min'}).click()
+  await expect(page.getByRole('status')).toContainText('2 coincidencias')
+  await page.getByRole('button',{name:'Volver a la selección anterior'}).click()
+  await expect(page.getByRole('status')).toContainText('4 coincidencias')
+  // The open row remains open across the investigation; only open explicitly if needed.
+  if (await event.getAttribute('open') === null) await event.locator('summary').first().click()
+  await event.getByRole('button',{name:'Ver traza',exact:true}).click()
+  await expect(page.getByText('Registros 1–2 de 2',{exact:true})).toBeVisible()
+  await expect(page.getByRole('table',{name:'Registros',exact:true})).toContainText('Request received')
+  await expect(page.getByRole('table',{name:'Registros',exact:true})).toContainText('Queue delayed')
+})

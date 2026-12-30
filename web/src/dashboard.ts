@@ -1,4 +1,4 @@
-import type { Report, Finding } from './protocol'
+import type { Report, Finding, Bucket } from './protocol'
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string | number): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -104,7 +104,7 @@ export function findings(report: Report, action: (line: number) => HTMLButtonEle
   return section
 }
 
-export function chronology(report: Report, exact: HTMLElement): HTMLElement {
+export function chronology(report: Report, exact: HTMLElement, selectBucket: (bucket: Bucket, label: string) => HTMLButtonElement): HTMLElement {
   const section = element('section')
   section.className = 'table-panel chronology'
   section.append(element('h3', 'Cronología de actividad'))
@@ -118,7 +118,7 @@ export function chronology(report: Report, exact: HTMLElement): HTMLElement {
   const indexed = new Map(report.timeline.map(b => [Math.floor(Date.parse(b.startUtc) / interval), b]))
   const maxVolume = Math.max(...report.timeline.map(b => b.count))
   const maxIncidents = Math.max(...report.timeline.map(b => b.warn + b.error + b.fatal))
-  section.append(muted('Intervalos de ' + report.bucketMinutes + ' min · UTC. Los huecos indican que no hay registros en el fichero.'))
+  section.append(muted('Intervalos de ' + report.bucketMinutes + ' min · UTC. Selecciona una barra para investigar sus registros. Los huecos indican ausencia de registros en el fichero.'))
   for (const [title, max, incidents] of [['Todos los registros', maxVolume, false], ['Solo errores y advertencias', maxIncidents, true]] as const) {
     const label = element('div')
     label.className = 'chart-label'
@@ -126,14 +126,15 @@ export function chronology(report: Report, exact: HTMLElement): HTMLElement {
     const plot = element('div')
     plot.className = 'timeline-plot'
     plot.style.gridTemplateColumns = 'repeat(' + (last - first + 1) + ', minmax(0, 1fr))'
-    plot.setAttribute('aria-hidden', 'true')
+    plot.setAttribute('role', 'group')
+    plot.setAttribute('aria-label', title)
     for (let i = first; i <= last; i++) {
       const bucket = indexed.get(i)
-      const slot = element('div')
+      const caption = bucket ? time(bucket.startUtc) + ' · ' + bucket.count + ' registros · ' + bucket.warn + ' WARN · ' + (bucket.error + bucket.fatal) + ' errores' : ''
+      const slot = bucket && (!incidents || bucket.warn + bucket.error + bucket.fatal > 0) ? selectBucket(bucket, caption) : element('div')
       slot.className = 'timeline-slot'
+      if (slot instanceof HTMLButtonElement) { slot.textContent = ''; slot.setAttribute('aria-label', caption); slot.title = caption }
       if (bucket) {
-        slot.title = time(bucket.startUtc) + ' · ' + bucket.count + ' registros · ' + bucket.warn + ' WARN · ' +
-          (bucket.error + bucket.fatal) + ' errores'
         for (const [n, color] of (incidents ? [[bucket.warn, 'warn'], [bucket.error + bucket.fatal, 'error']] : [[bucket.count, 'normal']]) as [number, string][]) {
           const bar = element('span')
           bar.className = 'timeline-bar ' + color
@@ -163,9 +164,16 @@ export function chronology(report: Report, exact: HTMLElement): HTMLElement {
     section.append(element('h4', 'Intervalos con más incidencias'))
     const list = element('ul')
     list.className = 'peak-list'
-    for (const b of peaks) list.append(element('li', time(b.startUtc) + ' · ' + (b.error + b.fatal) + ' errores, ' + b.warn + ' WARN'))
+    for (const b of peaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + (b.error + b.fatal) + ' errores, ' + b.warn + ' WARN')); list.append(li) }
     section.append(list)
   } else section.append(muted('No hay errores ni advertencias con fecha reconocida.'))
+  if (report.volumePeakCount) {
+    section.append(element('h4', 'Picos de volumen (' + report.volumePeakCount + ')'))
+    section.append(muted('Al menos 3× la mediana de intervalos con registros (' + number(report.volumeMedian) + '). No significa necesariamente una incidencia.'))
+    const list = element('ul'); list.className = 'peak-list'
+    for (const b of report.volumePeaks) { const li = element('li'); li.append(selectBucket(b, time(b.startUtc) + ' · ' + number(b.count) + ' registros')); list.append(li) }
+    section.append(list)
+  }
   section.append(disclosure('Ver intervalos y recuentos exactos', exact))
   return section
 }

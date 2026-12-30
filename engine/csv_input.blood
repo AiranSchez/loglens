@@ -6,6 +6,9 @@ struct Columns {
     timestamp: Option<u64> = .None
     level: Option<u64> = .None
     service: Option<u64> = .None
+    labels: Option<u64> = .None
+    timestampNs: Option<u64> = .None
+    grafana: bool = false
 }
 
 fn csv_header(row: csv.OwnedRecord, line: u64, offset: u64) -> Columns fails { DomainError } {
@@ -18,12 +21,15 @@ fn csv_header(row: csv.OwnedRecord, line: u64, offset: u64) -> Columns fails { D
         }
         names.push(name)
     }
-    let grafana = has_column(names.view_of(), "date") && has_column(names.view_of(), "time") && has_column(names.view_of(), "line")
+    let grafana = has_column(names.view_of(), "line") && has_column(names.view_of(), "time") && (has_column(names.view_of(), "date") || (has_column(names.view_of(), "labels") && has_column(names.view_of(), "tsns")))
+    columns.grafana = grafana
     for i in 0..row.len() {
         let name = names.get(i) ?? ""
         if grafana {
             match name {
                 "date" => columns.timestamp = .Some(i),
+                "tsns" => if !has_column(names.view_of(), "date") { columns.timestampNs = .Some(i) },
+                "labels" => columns.labels = .Some(i),
                 "line" => columns.message = .Some(i),
                 "level" => columns.level = .Some(i),
                 "detected_level" => if !has_column(names.view_of(), "level") { columns.level = .Some(i) },
@@ -99,7 +105,23 @@ fn read_csv(bytes: [u8], bom: u64, mut analysis: Analysis) -> () fails { DomainE
             level: csv_field(record, columns.level),
             service: csv_field(record, columns.service),
         }
-        if structured(enrich(move fields), line, start, mut analysis.report)? is .Some(event) {
+        if columns.grafana {
+            if columns.timestampNs is .Some(_) {
+                let ns = csv_field(record, columns.timestampNs)
+                let stamp: Option<i64> = try { .Some(std.num.parse_i64(ns)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+                if stamp is .Some(value) { fields.timestamp = utc(value) }
+            }
+            if columns.labels is .Some(_) {
+                let raw_labels = csv_field(record, columns.labels)
+                if parsed_json(std.bytes.of_str(raw_labels)) is .Some(labels) {
+                    if fields.service == "" { fields.service = short_field(labels, ["source", "service_name"]) }
+                    if fields.level == "" { fields.level = short_field(labels, ["level", "detected_level"]) }
+                    if fields.message == "" { let (message, _) = json_field(labels, ["message"]); fields.message = message }
+                }
+            }
+        }
+        let input = if columns.grafana { grafana_prefixed(move fields) } else { fields }
+        if structured(enrich(move input), line, start, mut analysis.report)? is .Some(event) {
             count_event(mut analysis, event, start, bytes[start - bom..cursor.at])?
         }
     }

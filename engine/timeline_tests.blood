@@ -55,3 +55,20 @@ test "Cronología solo INFO no se confunde con ausencia de actividad" {
     assert first.error == 0
     assert first.fatal == 0
 }
+
+test "Intervalos exactos y picos de volumen se calculan sobre la mediana de actividad" {
+    let input = ""
+    let start = time_ns("2026-01-01T10:00:00Z") ?? 0
+    for i in 0u64..5u64 {
+        let stamp = utc(start + i.to_i64() * 60000000000)
+        let n: u64 = if i == 3 { 10 } else { 1 }
+        for j in 0u64..n { input.push("${stamp} INFO [api] Event ${j}\n") }
+    }
+    let report = analyze(input, text_query())?
+    assert report.volumeMedian == 1
+    assert report.volumePeakCount == 1
+    let peak = report.volumePeaks.get(0)?
+    assert peak.count == 10
+    assert peak.startUtc == "2026-01-01T10:03:00Z"
+    assert peak.endUtc == .Some("2026-01-01T10:04:00Z")
+}

@@ -1,0 +1,18 @@
+namespace loglens
+
+test "Una duración larga se compara con grupos del mismo patrón y servicio" {
+    let input = ""
+    let base = time_ns("2026-01-01T10:00:00Z") ?? 0
+    for i in 0u64..5u64 {
+        let start = base + i.to_i64() * 60000000000
+        let end = start + (if i == 4 { 5000000000i64 } else { 1000000000i64 })
+        input.push("{\"Timestamp\":\"${utc(start)}\",\"LogLevel\":\"Information\",\"Category\":\"api\",\"Message\":\"Started\",\"State\":{\"RequestId\":\"r${i}\"}}\n")
+        input.push("{\"Timestamp\":\"${utc(end)}\",\"LogLevel\":\"Information\",\"Category\":\"api\",\"Message\":\"Completed\",\"State\":{\"RequestId\":\"r${i}\"}}\n")
+    }
+    let report = analyze(input, jsonl_query())?
+    assert report.durationReviewCount == 1
+    let review = report.durationReviews.get(0)?
+    assert review.durationMs == 5000
+    assert review.medianMs == 1000
+    assert review.comparable == 5
+}

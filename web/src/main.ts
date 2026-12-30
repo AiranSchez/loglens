@@ -1,7 +1,7 @@
 import './styles.css'
 import { formatName, markdown } from './markdown'
 import { isFormat, levels, maxFile, type Command, type DomainFailure, type Format,
-  type Query, type Reply, type Report, type StoryMode, type EngineTiming } from './protocol'
+  type Query, type Reply, type Report, type StoryMode, type EngineTiming, type Filters, type InvestigationWindow } from './protocol'
 import { renderReport } from './render'
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -35,6 +35,9 @@ const engineCalls = byId('engine-calls')
 const fileSize = byId('file-size')
 const fileName = byId('file-name')
 const lastQueryTime = byId('last-query-time')
+const investigationPanel = byId('investigation')
+const investigationLabel = byId('investigation-label')
+const restoreInvestigation = byId<HTMLButtonElement>('restore-investigation')
 
 interface Session {
   worker: Worker
@@ -62,6 +65,9 @@ let downloadError = false
 let waitingFormat = false
 let groupLine = 0
 let groupByCorrelation = false
+let groupByTrace = false
+let investigation: { filters: Filters; mode: StoryMode; label: string } | undefined
+let scrollInvestigation = false
 let storyDetail = false
 let restoreStoryFocus = 0
 let page = 0
@@ -86,7 +92,7 @@ selectOptions(service, [], name => name)
 function queryFor(chosen: Format): Query {
   return {
     version: 1, format: chosen, level: level.value, service: service.value,
-    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, page, detailLine, storyPage, storyMode,
+    contains: contains.value, fromUtc: from.value.trim(), toUtc: to.value.trim(), groupLine, groupByCorrelation, groupByTrace, page, detailLine, storyPage, storyMode,
   }
 }
 
@@ -106,6 +112,7 @@ function updateControls(): void {
   retry.hidden = session !== undefined
   apply.disabled = working || !session?.opened
   resetFilters.disabled = apply.disabled
+  restoreInvestigation.disabled = working
   const stale = working || failed || filtersChanged()
   previousResult.hidden = !report || !stale
   download.disabled = !report || stale || downloadError
@@ -143,6 +150,9 @@ function discard(keepAlive = false): void {
 
 function clearReport(): void {
   metrics.hidden = true
+  investigation = undefined
+  scrollInvestigation = false
+  investigationPanel.hidden = true
   lastQueryTime.hidden = true
   engineTime.textContent = fileSize.textContent = fileName.textContent = engineCalls.textContent = lastQueryTime.textContent = ""
   delete engineTime.dataset.ms
@@ -155,7 +165,7 @@ function clearReport(): void {
   filters.reset()
   groupLine = page = detailLine = storyPage = 0
   storyMode = "auto"
-  groupByCorrelation = storyDetail = false
+  groupByTrace = groupByCorrelation = storyDetail = false
   restoreStoryFocus = 0
   selectOptions(service, [], name => name)
   filtersPanel.hidden = true
@@ -251,21 +261,24 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
       showMetrics(current, data.timing, firstResult)
       groupLine = report.groupLine
       groupByCorrelation = report.groupByCorrelation
+      groupByTrace = report.groupByTrace
       page = report.page
       storyPage = report.storyPage
       detailLine = report.detail?.line ?? 0
       renderReport(view, report, storyDetail, selection => {
         if (busy() || filtersChanged() || !session?.opened) return
-        if (selection.group !== undefined) { groupLine = selection.group; groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
-        if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
+        if (selection.group !== undefined) { groupLine = selection.group; groupByTrace = groupByCorrelation = false; page = 0; detailLine = 0; storyDetail = false }
+        if (selection.correlation !== undefined) { groupLine = selection.correlation; groupByTrace = false; groupByCorrelation = true; page = detailLine = 0; storyDetail = false }
+        if (selection.trace !== undefined) { groupLine = selection.trace; groupByTrace = true; groupByCorrelation = false; page = detailLine = 0; storyDetail = false }
+        if (selection.window !== undefined) { investigateWindow(selection.window); return }
         if (selection.page !== undefined) { page = selection.page; detailLine = 0; storyDetail = false }
         if (selection.detail !== undefined) { detailLine = selection.detail; storyDetail = false }
         if (selection.storyDetail !== undefined) {
           restoreStoryFocus = selection.storyDetail === 0 ? detailLine : 0
-          storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByCorrelation = false
+          storyDetail = selection.storyDetail !== 0; detailLine = selection.storyDetail; groupLine = page = 0; groupByTrace = groupByCorrelation = false
         }
-        if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
-        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByCorrelation = storyDetail = false }
+        if (selection.storyMode !== undefined) { storyMode = selection.storyMode; storyPage = groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
+        if (selection.storyPage !== undefined) { storyPage = selection.storyPage; groupLine = page = detailLine = 0; groupByTrace = groupByCorrelation = storyDetail = false }
         send(session, queryFor(session.opened))
       })
       if (storyDetail && report.detail) {
@@ -279,7 +292,10 @@ function boot(queued?: { file: File; format: Format }, readyMessage = 'Motor lis
         const target = current.query.detailLine ? view.querySelector('.log-detail') : view.querySelector('#log-explorer')
         target?.scrollIntoView({ block: 'start' })
       }
-      if (firstResult) results.scrollIntoView({ block: 'start' })
+      investigationPanel.hidden = !investigation
+      investigationLabel.textContent = investigation?.label ?? ""
+      if (scrollInvestigation) { scrollInvestigation = false; results.scrollIntoView({block:"start"}) }
+      else if (firstResult) results.scrollIntoView({ block: 'start' })
       else if (storyChanged && !current.query.detailLine && !current.query.groupLine) byId('story').scrollIntoView({block:'start'})
       const hits = report.matched === 1 ? '1 coincidencia' : `${report.matched} coincidencias`
       const rejected = report.rejected === 1 ? '1 descarte' : `${report.rejected} descartes`
@@ -440,12 +456,45 @@ drop.addEventListener('drop', e => {
   choose(Array.from(e.dataTransfer?.files ?? []))
 })
 
+function resetSelection(): void {
+  groupLine = page = detailLine = storyPage = 0
+  groupByTrace = groupByCorrelation = storyDetail = false
+  restoreStoryFocus = 0
+}
+
+function investigateWindow(window: InvestigationWindow): void {
+  if (!session?.opened || !report || busy() || !applied) return
+  investigation ??= {filters: {...applied}, mode: storyMode, label: ""}
+  if (window.allServices) { level.value = service.value = contains.value = "" }
+  const lower = from.value.trim()
+  const upper = to.value.trim()
+  from.value = !window.allServices && lower && Date.parse(lower) >= Date.parse(window.fromUtc) ? lower : window.fromUtc
+  to.value = !window.allServices && upper && (!window.toUtc || Date.parse(upper) <= Date.parse(window.toUtc)) ? upper : window.toUtc
+  investigation.label = window.label + " · " + (from.value || "inicio") + " → " + (to.value || "fin") + " UTC"
+  resetSelection()
+  storyMode = "all"
+  scrollInvestigation = true
+  send(session,queryFor(session.opened))
+}
+
+restoreInvestigation.addEventListener("click", () => {
+  if (!investigation || !session?.opened || busy()) return
+  const saved = investigation
+  investigation = undefined
+  const original = saved.filters
+  level.value = original.level; service.value = original.service; contains.value = original.contains; from.value = original.fromUtc; to.value = original.toUtc
+  resetSelection(); storyMode = saved.mode; scrollInvestigation = true
+  send(session,queryFor(session.opened))
+})
+
 function applyFilters(): void {
   const current = session
   if (!current?.opened || !report || busy()) return
+  investigation = undefined
+  investigationPanel.hidden = true
   groupLine = page = detailLine = storyPage = 0
   storyMode = "auto"
-  groupByCorrelation = storyDetail = false
+  groupByTrace = groupByCorrelation = storyDetail = false
   restoreStoryFocus = 0
   const query = queryFor(current.opened)
   if (encoder.encode(query.contains).length > 256) {
